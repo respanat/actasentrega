@@ -2,6 +2,8 @@
 
 /**
  * Pestaña de derechos del plugin en la ficha del perfil.
+ * La lógica está en Base/ProfileBase.php; aquí solo se declaran las propiedades
+ * que GLPI 12 tipa (ver Compat.php).
  *
  * @copyright 2026 Ramiro Alfonso España Tejada
  * @license   GPL-3.0-or-later
@@ -9,52 +11,18 @@
 
 namespace GlpiPlugin\Actasentrega;
 
-use CommonGLPI;
-use Html;
-use Profile as GlpiProfile;
-use Session;
+use GlpiPlugin\Actasentrega\Base\ProfileBase;
 
-class Profile extends CommonGLPI
-{
-    public static $rightname = 'profile';
-
-    public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
+if (Compat::typedCoreProperties()) {
+    class Profile extends ProfileBase
     {
-        if ($item instanceof GlpiProfile && $item->getField('interface') === 'central') {
-            return self::createTabEntry(Acta::getTypeName(2), 0, $item::class, Acta::getIcon());
-        }
-        return '';
+        public static string $rightname = 'profile';
+
     }
-
-    public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0)
+} else {
+    class Profile extends ProfileBase
     {
-        if (!$item instanceof GlpiProfile) {
-            return false;
-        }
-        $profile = new GlpiProfile();
-        $profile->getFromDB($item->getID());
-        $canedit = Session::haveRightsOr('profile', [CREATE, UPDATE, PURGE]);
+        public static $rightname = 'profile';
 
-        echo "<div class='spaced'>";
-        if ($canedit) {
-            echo "<form method='post' action='" . htmlspecialchars($profile->getFormURL()) . "'>";
-        }
-        $profile->displayRightsChoiceMatrix(
-            [[
-                'itemtype' => Acta::class,
-                'label'    => Acta::getTypeName(2),
-                'field'    => Acta::$rightname,
-            ]],
-            ['canedit' => $canedit, 'title' => Acta::getTypeName(2)]
-        );
-        if ($canedit) {
-            echo "<div class='text-center'>";
-            echo Html::hidden('id', ['value' => $item->getID()]);
-            echo Html::submit(_sx('button', 'Save'), ['name' => 'update', 'class' => 'btn btn-primary']);
-            echo '</div>';
-            Html::closeForm();
-        }
-        echo '</div>';
-        return true;
     }
 }

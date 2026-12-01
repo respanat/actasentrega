@@ -1,0 +1,186 @@
+{# Revisión y firma electrónica del acta por el usuario #}
+{% set tipo = tipos[acta.tipo] ?? acta.tipo %}
+<div class="actasentrega container-fluid" style="max-width: 1400px">
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h2 class="mb-0 me-2"><i class="ti ti-file-certificate me-2"></i>{{ __('Acta', 'actasentrega') }} {{ acta.numero }}</h2>
+    <span class="badge fs-5 {{ acta.estado == 'firmada' ? 'bg-green-lt' : (acta.estado == 'generada' ? 'bg-orange-lt' : (acta.estado == 'rechazada' ? 'bg-yellow-lt' : 'bg-secondary-lt')) }}">
+      {{ acta.estado == 'generada' ? __('Pendiente de firma', 'actasentrega') : (estados[acta.estado] ?? acta.estado) }}
+    </span>
+    <a class="btn btn-ghost-secondary ms-auto" href="{{ mis_actas_url }}"><i class="ti ti-list me-1"></i>{{ __('Mis actas', 'actasentrega') }}</a>
+  </div>
+
+  {# Estado de la firma #}
+  {% if firma and firma.decision == 'aceptada' %}
+    <div class="alert alert-success d-flex align-items-start">
+      <i class="ti ti-signature fs-2 me-3"></i>
+      <div class="flex-fill">
+        <b>{{ __('Acta firmada electrónicamente', 'actasentrega') }}</b> {{ __('por', 'actasentrega') }} {{ firmante }} · {{ firma.fecha|date('d/m/Y H:i') }}
+        <div class="small text-muted">{{ __('Sello de la evidencia', 'actasentrega') }}: <code>{{ firma.evidencia_sha256 }}</code></div>
+      </div>
+      {% if constancia_url %}
+        <a class="btn btn-success btn-sm ms-2" href="{{ constancia_url }}" target="_blank"><i class="ti ti-certificate me-1"></i>{{ __('Constancia de firma', 'actasentrega') }}</a>
+      {% endif %}
+    </div>
+  {% elseif firma and firma.decision == 'rechazada' %}
+    <div class="alert alert-warning">
+      <b>{{ __('No estuvo de acuerdo con esta acta', 'actasentrega') }}</b> ({{ firma.fecha|date('d/m/Y H:i') }}).
+      {{ __('Motivo', 'actasentrega') }}: {{ firma.motivo }}<br>
+      <span class="small">{{ __('TI revisará el inventario y le enviará una nueva acta.', 'actasentrega') }}</span>
+    </div>
+  {% elseif acta.estado == 'anulada' %}
+    <div class="alert alert-secondary">{{ __('Esta acta fue anulada y no tiene validez.', 'actasentrega') }}</div>
+  {% elseif acta.estado == 'firmada' %}
+    <div class="alert alert-success">{{ __('Esta acta ya fue firmada.', 'actasentrega') }}</div>
+  {% elseif not es_firmante %}
+    <div class="alert alert-info">{{ __('Esta acta está pendiente de la firma de', 'actasentrega') }} <b>{{ firmante }}</b>.</div>
+  {% elseif not integridad.valida %}
+    <div class="alert alert-danger"><b>{{ __('El acta no supera la verificación de integridad y no puede firmarse.', 'actasentrega') }}</b> {{ __('Avise a TI.', 'actasentrega') }}</div>
+  {% elseif puede_firmar %}
+    <div class="alert alert-info">
+      <i class="ti ti-info-circle me-1"></i>{{ __('Revise el acta completa. Si todo coincide con lo que recibió o entregó, pulse «Firmar». Si algo no coincide, pulse «No estoy de acuerdo».', 'actasentrega') }}
+    </div>
+  {% endif %}
+
+  <div class="row g-3">
+    {# Vista final del documento #}
+    <div class="col-xl-8">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title"><i class="ti ti-file-type-pdf me-1"></i>{{ __('Documento', 'actasentrega') }}</h3>
+          <a class="btn btn-sm btn-outline-secondary ms-auto" href="{{ pdf_url }}" target="_blank"><i class="ti ti-external-link me-1"></i>{{ __('Abrir en otra pestaña', 'actasentrega') }}</a>
+        </div>
+        <iframe src="{{ pdf_url }}#view=FitH" title="{{ acta.numero }}" style="width:100%;height:78vh;border:0;display:block"></iframe>
+      </div>
+    </div>
+
+    {# Resumen y acciones #}
+    <div class="col-xl-4">
+      <div class="card mb-3">
+        <div class="card-body">
+          <dl class="row mb-0 small">
+            <dt class="col-5">{{ __('Tipo', 'actasentrega') }}</dt><dd class="col-7">{{ tipo }}</dd>
+            <dt class="col-5">{{ __('Fecha', 'actasentrega') }}</dt><dd class="col-7">{{ acta.fecha_generacion|date('d/m/Y H:i') }}</dd>
+            <dt class="col-5">{{ __('Entrega', 'actasentrega') }}</dt><dd class="col-7">{{ personas.entrega.nombre ?? '' }}</dd>
+            <dt class="col-5">{{ __('Recibe', 'actasentrega') }}</dt><dd class="col-7">{{ personas.recibe.nombre ?? '' }}</dd>
+            <dt class="col-5">{{ __('Generada por', 'actasentrega') }}</dt><dd class="col-7">{{ tecnico }}</dd>
+            {% if acta.accesorios %}<dt class="col-5">{{ __('Accesorios', 'actasentrega') }}</dt><dd class="col-7">{{ acta.accesorios|nl2br }}</dd>{% endif %}
+          </dl>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title">{{ __('Activos', 'actasentrega') }} ({{ items|length }})</h3></div>
+        <ul class="list-group list-group-flush small">
+          {% for i in items %}
+            <li class="list-group-item">
+              <b>{{ i.nombre }}</b> · {{ i.fabricante }} {{ i.modelo }}<br>
+              <span class="text-muted">{{ __('Serie', 'actasentrega') }} {{ i.serial }} · {{ __('Inv.', 'actasentrega') }} {{ i.otherserial }} · {{ i.estado_fisico }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      {% if puede_firmar and integridad.valida %}
+        <div class="d-grid gap-2">
+          <button type="button" class="btn btn-primary btn-lg" data-bs-toggle="modal" data-bs-target="#actasentrega-modal-firma">
+            <i class="ti ti-signature me-1"></i>{{ __('Firmar', 'actasentrega') }}
+          </button>
+          <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#actasentrega-modal-rechazo">
+            <i class="ti ti-thumb-down me-1"></i>{{ __('No estoy de acuerdo', 'actasentrega') }}
+          </button>
+        </div>
+        <p class="small text-muted mt-2 mb-0">{{ __('Huella del acta', 'actasentrega') }}: <code class="text-break">{{ acta.huella_sha256 }}</code></p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if puede_firmar and integridad.valida %}
+{# Splash con las implicaciones legales y laborales #}
+<div class="modal modal-blur fade" id="actasentrega-modal-firma" tabindex="-1" aria-labelledby="actasentrega-titulo-firma" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <form class="modal-content" method="post" action="{{ form_url }}" id="actasentrega-form-firma">
+      <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="id" value="{{ acta.id }}">
+      <input type="hidden" name="huella" value="{{ acta.huella_sha256 }}">
+      <input type="hidden" name="texto_version" value="{{ texto_version }}">
+      <input type="hidden" name="confirmar_firma" value="1">
+      <div class="modal-status bg-primary"></div>
+      <div class="modal-header">
+        <h3 class="modal-title" id="actasentrega-titulo-firma"><i class="ti ti-gavel me-2"></i>{{ texto.titulo }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3 p-3 bg-light rounded small">
+          <b>{{ tipo }} {{ acta.numero }}</b> · {{ items|length }} {{ items|length == 1 ? __('activo', 'actasentrega') : __('activos', 'actasentrega') }} ·
+          {{ __('Firma', 'actasentrega') }}: <b>{{ firmante }}</b>
+        </div>
+        <p class="fw-bold">{{ texto.intro }}</p>
+        <div id="actasentrega-texto-legal" class="border rounded p-3" style="max-height: 42vh; overflow-y: auto">
+          <ol class="mb-0 ps-3">
+            {% for p in texto.puntos %}<li class="mb-2">{{ p }}</li>{% endfor %}
+          </ol>
+        </div>
+        <div class="small text-muted mt-1" id="actasentrega-aviso-scroll">
+          <i class="ti ti-arrow-down me-1"></i>{{ __('Desplácese hasta el final del texto para poder aceptar.', 'actasentrega') }}
+        </div>
+        <label class="form-check mt-3">
+          <input class="form-check-input" type="checkbox" name="acepto" value="1" id="actasentrega-acepto" disabled required>
+          <span class="form-check-label fw-bold">{{ texto.cierre }}</span>
+        </label>
+        <div class="small text-muted">{{ __('Versión del texto', 'actasentrega') }} {{ texto_version }}</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">{{ __('Cancelar', 'actasentrega') }}</button>
+        <button type="submit" class="btn btn-primary ms-auto" id="actasentrega-confirmar" disabled>
+          <i class="ti ti-signature me-1"></i>{{ __('Confirmar firma', 'actasentrega') }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal modal-blur fade" id="actasentrega-modal-rechazo" tabindex="-1" aria-labelledby="actasentrega-titulo-rechazo" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{{ form_url }}">
+      <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="id" value="{{ acta.id }}">
+      <input type="hidden" name="huella" value="{{ acta.huella_sha256 }}">
+      <div class="modal-status bg-danger"></div>
+      <div class="modal-header">
+        <h3 class="modal-title" id="actasentrega-titulo-rechazo">{{ __('No estoy de acuerdo', 'actasentrega') }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
+      </div>
+      <div class="modal-body">
+        <p>{{ __('Cuéntenos qué no coincide (un activo, un número de serie, un accesorio o el estado). TI lo revisará y le enviará una nueva acta.', 'actasentrega') }}</p>
+        <textarea class="form-control" name="motivo" rows="4" minlength="5" maxlength="1000" required
+                  placeholder="{{ __('Ejemplo: el cargador no venía con el portátil.', 'actasentrega') }}"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">{{ __('Cancelar', 'actasentrega') }}</button>
+        <button type="submit" name="rechazar" value="1" class="btn btn-danger ms-auto">{{ __('Enviar a TI', 'actasentrega') }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  const caja = document.getElementById('actasentrega-texto-legal');
+  const acepto = document.getElementById('actasentrega-acepto');
+  const confirmar = document.getElementById('actasentrega-confirmar');
+  const aviso = document.getElementById('actasentrega-aviso-scroll');
+  const form = document.getElementById('actasentrega-form-firma');
+  const habilitar = () => { acepto.disabled = false; aviso.classList.add('d-none'); };
+  const revisar = () => { if (caja.scrollTop + caja.clientHeight >= caja.scrollHeight - 8) { habilitar(); } };
+  caja.addEventListener('scroll', revisar);
+  document.getElementById('actasentrega-modal-firma').addEventListener('shown.bs.modal', revisar);
+  acepto.addEventListener('change', () => { confirmar.disabled = !acepto.checked; });
+  form.addEventListener('submit', () => {
+    confirmar.disabled = true;
+    confirmar.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>{{ __('Firmando…', 'actasentrega')|e('js') }}';
+  });
+})();
+</script>
+{% endif %}

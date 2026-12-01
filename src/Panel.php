@@ -165,6 +165,7 @@ final class Panel
             'pendientes'      => $contar(['estado' => Acta::ESTADO_GENERADA]),
             'firmadas_mes'    => $contar(['estado' => Acta::ESTADO_FIRMADA, 'date_mod' => ['>=', $inicioMes]]),
             'anuladas'        => $contar(['estado' => Acta::ESTADO_ANULADA]),
+            'rechazadas'      => $contar(['estado' => Acta::ESTADO_RECHAZADA]),
             'por_tipo'        => [],
             'antiguedad'      => ['0-3' => 0, '4-7' => 0, '8+' => 0],
             'pendientes_lista' => [],
@@ -187,7 +188,7 @@ final class Panel
             $ind['pendientes_lista'][] = [
                 'id'     => $p['id'],
                 'numero' => $p['numero'],
-                'recibe' => Acta::nombreUsuario((int) $p['users_id_recibe']),
+                'recibe' => Acta::nombreUsuario(Firma::firmanteId($p)),
                 'dias'   => self::diasDesde((string) $p['fecha_generacion']),
             ];
         }
@@ -219,7 +220,7 @@ final class Panel
                         'SELECT'     => 'i.items_id',
                         'FROM'       => ActaItem::getTable() . ' AS i',
                         'INNER JOIN' => [$t . ' AS a' => ['ON' => ['i' => 'plugin_actasentrega_actas_id', 'a' => 'id']]],
-                        'WHERE'      => ['i.itemtype' => $itemtype, 'a.estado' => ['<>', Acta::ESTADO_ANULADA]],
+                        'WHERE'      => ['i.itemtype' => $itemtype, 'NOT' => ['a.estado' => [Acta::ESTADO_ANULADA, Acta::ESTADO_RECHAZADA]]],
                     ]),
                 ],
             ])->current()['c'] ?? 0);

@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Actas de entrega — plugin para GLPI 11
+ * Actas de entrega — plugin para GLPI 11 y 12
  *
  * Genera actas de entrega y devolución de activos a partir del inventario de GLPI,
  * con validación de consistencia, huella SHA-256 verificable e inmutabilidad.
@@ -16,9 +16,10 @@ use GlpiPlugin\Actasentrega\Acta;
 use GlpiPlugin\Actasentrega\ActaItem;
 use GlpiPlugin\Actasentrega\Profile as ActaProfile;
 
-define('PLUGIN_ACTASENTREGA_VERSION', '1.0.0');
+define('PLUGIN_ACTASENTREGA_VERSION', '1.1.0');
+// Compatible con GLPI 11 y 12 (ver src/Compat.php). 'max' es exclusivo.
 define('PLUGIN_ACTASENTREGA_MIN_GLPI', '11.0.0');
-define('PLUGIN_ACTASENTREGA_MAX_GLPI', '11.0.99');
+define('PLUGIN_ACTASENTREGA_MAX_GLPI', '12.99.99');
 
 /**
  * Información del plugin y requisitos (guía oficial de Teclib').
@@ -52,7 +53,9 @@ function plugin_init_actasentrega(): void
     /** @var array $CFG_GLPI */
     global $PLUGIN_HOOKS, $CFG_GLPI;
 
-    $PLUGIN_HOOKS[Hooks::CSRF_COMPLIANT]['actasentrega'] = true;
+    // Hooks::CSRF_COMPLIANT ya no existe en GLPI 12 (la protección CSRF es obligatoria);
+    // se usa el texto literal para que GLPI 11 siga leyéndolo sin romper en 12.
+    $PLUGIN_HOOKS['csrf_compliant']['actasentrega'] = true;
 
     // Pestaña de derechos en la ficha del perfil
     Plugin::registerClass(ActaProfile::class, ['addtabon' => ['Profile']]);
@@ -63,7 +66,12 @@ function plugin_init_actasentrega(): void
 
     // Pestaña «Actas» en la ficha del usuario
     // (document_types: el PDF del acta se vincula también al acta en Documentos)
-    Plugin::registerClass(Acta::class, ['addtabon' => ['User'], 'document_types' => true]);
+    // notificationtemplates_types: el acta aparece en Configuración › Notificaciones (correos de firma)
+    Plugin::registerClass(Acta::class, [
+        'addtabon'                    => ['User'],
+        'document_types'              => true,
+        'notificationtemplates_types' => true,
+    ]);
 
     // Pestaña «Actas» (historial) en la ficha de cada activo asignable
     Plugin::registerClass(ActaItem::class, ['addtabon' => $CFG_GLPI['assignable_types'] ?? ['Computer']]);

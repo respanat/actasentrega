@@ -10,6 +10,7 @@
  */
 
 use GlpiPlugin\Actasentrega\Acta;
+use GlpiPlugin\Actasentrega\Firma;
 
 $numero = substr(preg_replace('/[^A-Z0-9-]/', '', strtoupper((string) ($_GET['n'] ?? ''))), 0, 20);
 $huella = strtolower(substr(preg_replace('/[^a-fA-F0-9]/', '', (string) ($_GET['h'] ?? '')), 0, 64));
@@ -28,11 +29,16 @@ if ($numero !== '') {
             $detalle[] = 'La huella impresa en el documento no coincide con la registrada en GLPI: el documento fue alterado o no corresponde a esta acta.';
         }
         $valida = $integridad['valida'] && ($huella === '' || $coincide);
-        $anulada = $acta->fields['estado'] === Acta::ESTADO_ANULADA;
+        $anulada = in_array($acta->fields['estado'], [Acta::ESTADO_ANULADA, Acta::ESTADO_RECHAZADA], true);
+        $firma   = Firma::deActa($acta->getID());
+        if ($firma && !Firma::evidenciaIntegra($firma)) {
+            $detalle[] = 'La evidencia de la firma electrónica fue alterada.';
+            $valida = false;
+        }
         $resultado = [
             'clase'   => !$valida ? 'rojo' : ($anulada ? 'ambar' : 'verde'),
             'titulo'  => !$valida ? 'Acta NO válida'
-                : ($anulada ? 'Acta íntegra, pero ANULADA' : ($huella === '' ? 'Acta registrada e íntegra' : 'Acta auténtica e íntegra')),
+                : ($anulada ? 'Acta íntegra, pero ' . mb_strtoupper(Acta::getEstados()[$acta->fields['estado']]) : ($huella === '' ? 'Acta registrada e íntegra' : 'Acta auténtica e íntegra')),
             'detalle' => $detalle,
             'datos'   => [
                 'Número'  => $acta->fields['numero'],
@@ -40,7 +46,10 @@ if ($numero !== '') {
                 'Fecha'   => $acta->fields['fecha_generacion'],
                 'Estado'  => Acta::getEstados()[$acta->fields['estado']] ?? $acta->fields['estado'],
                 'Activos' => countElementsInTable('glpi_plugin_actasentrega_actas_items', ['plugin_actasentrega_actas_id' => $acta->getID()]),
-            ],
+            ] + ($firma && $firma['decision'] === Firma::ACEPTADA ? [
+                'Firma'   => 'Electrónica, ' . $firma['fecha'],
+                'Sello'   => substr((string) $firma['evidencia_sha256'], 0, 16) . '…',
+            ] : []),
         ];
         Acta::registrarEvento($acta->getID(), 'verificacion', $valida ? 'resultado: válida' : 'resultado: NO válida');
     }
