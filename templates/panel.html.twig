@@ -44,7 +44,10 @@
         <div>
           <div class="text-muted small">{{ __('Firmadas este mes', 'actasentrega') }}</div>
           <div class="h2 mb-0 text-green">{{ ind.firmadas_mes }}</div>
-          <div class="small text-muted">{{ ind.anuladas }} {{ __('anuladas en total', 'actasentrega') }}</div>
+          <div class="small text-muted">
+            {% if ind.rechazadas > 0 %}<a class="text-yellow" href="{{ panel_url }}?estado=rechazada">{{ ind.rechazadas }} {{ __('rechazadas por revisar', 'actasentrega') }}</a> · {% endif %}
+            {{ ind.anuladas }} {{ __('anuladas en total', 'actasentrega') }}
+          </div>
         </div>
       </div></div>
     </div>
@@ -165,7 +168,7 @@
             <td>{{ r.entrega }}</td>
             <td class="text-nowrap">{{ r.fecha_generacion|date('d/m/Y H:i') }}</td>
             <td>
-              <span class="badge {{ r.estado == 'anulada' ? 'bg-secondary-lt' : (r.estado == 'firmada' ? 'bg-green-lt' : 'bg-orange-lt') }}">
+              <span class="badge {{ r.estado == 'anulada' ? 'bg-secondary-lt' : (r.estado == 'firmada' ? 'bg-green-lt' : (r.estado == 'rechazada' ? 'bg-yellow-lt' : 'bg-orange-lt')) }}">
                 {{ r.estado == 'generada' ? __('Pendiente de firma', 'actasentrega') : (estados[r.estado] ?? r.estado) }}
               </span>
               {% if r.estado == 'generada' and r.dias > 7 %}<i class="ti ti-alert-circle text-red ms-1" title="{{ r.dias }} {{ __('días', 'actasentrega') }}"></i>{% endif %}

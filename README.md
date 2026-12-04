@@ -1,12 +1,12 @@
 # Actas de entrega para GLPI
 
-Plugin para **GLPI 11** que genera actas de **entrega, devolución y traslado** de activos tecnológicos a partir del inventario, con tres garantías que no ofrecen las alternativas existentes:
+Plugin para **GLPI 11 y 12** que genera actas de **entrega, devolución y traslado** de activos tecnológicos a partir del inventario, con tres garantías que no ofrecen las alternativas existentes:
 
 1. **Consistencia antes de generar.** El acta no se genera si el inventario no coincide: el activo debe estar asignado en GLPI a la persona correcta y tener número de serie y número de inventario.
 2. **Integridad verificable.** Cada acta lleva una huella SHA-256 de su contenido, impresa en el PDF junto con un código QR que abre una página pública de verificación.
 3. **Inmutabilidad.** Un acta generada no se modifica ni se elimina: solo se marca como firmada o se anula indicando el motivo. Todo queda en una bitácora.
 
-Proyecto de grado — Programa de Ingeniería de Software, Universidad de Cartagena (2026-2). **Versión 1.0.0** ([historial de versiones](CHANGELOG.md)).
+Proyecto de grado — Programa de Ingeniería de Software, Universidad de Cartagena (2026-2). **Versión 1.1.0** ([historial de versiones](CHANGELOG.md)).
 
 ![Panel de gestión de actas](docs/img/11_panel_gestion.png)
 
@@ -23,14 +23,19 @@ Proyecto de grado — Programa de Ingeniería de Software, Universidad de Cartag
 | Copia (snapshot) de los datos del activo en el momento del acta | El acta conserva lo entregado aunque el inventario cambie |
 | **Especificaciones técnicas** de cada activo tomadas de GLPI: tipo de equipo, procesador, RAM, almacenamiento, sistema operativo, IP y tamaño de pantalla | Pestaña, ficha y PDF; entran a la huella |
 | Cargo, dependencia y ubicación de quien entrega y quien recibe; accesorios entregados | Pestaña, ficha y PDF; entran a la huella |
-| Estados: generada → firmada → anulada (con motivo obligatorio) | Ficha del acta |
+| **Firma electrónica sin papel**: el usuario recibe un correo con el enlace, ve el acta, pulsa «Firmar», lee las implicaciones legales y laborales y confirma; o pulsa «No estoy de acuerdo» e indica el motivo | `front/firmar.php` (enlace del correo y «Mis actas») |
+| **Evidencia sellada** de cada firma (cuenta autenticada, fecha, IP, navegador, método de autenticación, huella del acta y texto aceptado) y **constancia de firma en PDF** | Ficha del acta, «Mis actas» y Gestión › Documentos |
+| **Correos** con las notificaciones de GLPI: acta por firmar, recordatorio, firmada y rechazada (plantillas editables) | Configuración › Notificaciones |
+| **Recordatorios automáticos** de actas pendientes de firma | Configuración › Acciones automáticas › recordatorios |
+| Estados: generada → firmada / rechazada → anulada (con motivo obligatorio) | Ficha del acta |
 | Verificación de integridad interna y pública (sin sesión, datos mínimos) | Ficha del acta / `front/verificar.php` |
 | Pestaña **Actas** en la ficha de cada activo: historial de movimientos | Activos › *activo* › Actas |
 | Derechos por perfil: leer, generar, firmar/anular (no existe el derecho de borrar) | Administración › Perfiles › *perfil* › Actas de entrega |
 
 ## Requisitos
 
-- GLPI 11.0.x (probado en 11.0.11)
+- GLPI 11.0.x o 12.0.x (probado en 11.0.11 y 12.0.1)
+- Para los correos: notificaciones por correo activas en GLPI y la acción automática `queuednotification` en ejecución
 - PHP 8.2 o superior
 - MySQL 8 / MariaDB 10.5 o superior (las de la instancia de GLPI)
 - Sin dependencias externas: el PDF y el QR usan la biblioteca TCPDF que ya incluye GLPI.
@@ -73,7 +78,14 @@ docker compose up -d     # GLPI 11.0.11 + MariaDB 10.11 en http://localhost:8080
 2. Abra la ficha del usuario › pestaña **Actas**.
 3. Elija el tipo de acta, marque los activos, indique su estado físico y pulse **Validar y generar acta**.
 4. Si algo no cuadra con el inventario, el plugin lo explica y no genera nada. Si todo cuadra, abre la ficha del acta con su PDF.
-5. Cuando tenga la copia firmada, márquela como **firmada**. Si hubo un error, **anúlela** con el motivo y genere una nueva.
+5. El usuario recibe un correo con el enlace **Revisar y firmar el acta**. Inicia sesión con su cuenta corporativa, revisa el documento y firma; queda la constancia de firma. Si no está de acuerdo, indica el motivo y el acta pasa a **rechazada**: anúlela y genere una nueva.
+6. Si el usuario firmó una copia en papel, puede marcarla como **firmada en papel** desde la ficha. Si hubo un error, **anúlela** con el motivo y genere una nueva.
+
+### Firma electrónica
+
+Firma quien recibe en entregas y traslados, y quien devuelve en devoluciones. Antes de confirmar, el usuario lee un texto con las implicaciones (Ley 527 de 1999 y Decreto 2364 de 2012 sobre firma electrónica; Código Sustantivo del Trabajo, art. 58 num. 3 y arts. 59 y 149; Ley 1581 de 2012). El texto tiene versión (`src/TextoLegal.php`) y se guarda completo con cada firma. **Es recomendable que el área jurídica o de talento humano lo revise antes de usarlo en producción.**
+
+Cada firma guarda su evidencia en JSON canónico sellado con SHA-256; la ficha del acta y la verificación pública detectan si fue alterada. Es una firma electrónica, no una firma digital con certificado.
 
 | Tipo | Entrega | Recibe | Regla de consistencia |
 |---|---|---|---|

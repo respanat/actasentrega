@@ -3,6 +3,13 @@
   <h2 class="mb-1"><i class="ti ti-file-certificate me-2"></i>{{ __('Mis actas', 'actasentrega') }}</h2>
   <p class="text-muted">{{ __('Actas de entrega, devolución o traslado de equipos en las que usted aparece como quien recibe o quien entrega. Puede descargarlas en cualquier momento.', 'actasentrega') }}</p>
 
+  {% set pendientes = actas|filter(a => a.me_toca_firmar) %}
+  {% if pendientes|length > 0 %}
+    <div class="alert alert-warning"><i class="ti ti-signature me-1"></i>
+      {{ pendientes|length == 1 ? __('Tiene 1 acta pendiente de su firma.', 'actasentrega') : __('Tiene %d actas pendientes de su firma.', 'actasentrega')|format(pendientes|length) }}
+    </div>
+  {% endif %}
+
   {% if actas is empty %}
     <div class="alert alert-info">{{ __('Todavía no tiene actas registradas.', 'actasentrega') }}</div>
   {% else %}
@@ -15,7 +22,7 @@
               <h3 class="card-title mb-0">{{ a.numero }}</h3>
               <div class="text-muted small">{{ tipos[a.tipo] ?? a.tipo }} · {{ a.fecha_generacion|date('d/m/Y') }}</div>
             </div>
-            <span class="badge ms-auto {{ a.estado == 'anulada' ? 'bg-secondary-lt' : (a.estado == 'firmada' ? 'bg-green-lt' : 'bg-orange-lt') }}">
+            <span class="badge ms-auto {{ a.estado == 'anulada' ? 'bg-secondary-lt' : (a.estado == 'firmada' ? 'bg-green-lt' : (a.estado == 'rechazada' ? 'bg-yellow-lt' : 'bg-orange-lt')) }}">
               {{ a.estado == 'generada' ? __('Pendiente de firma', 'actasentrega') : (estados[a.estado] ?? a.estado) }}
             </span>
           </div>
@@ -30,9 +37,14 @@
               <div class="alert alert-secondary small mt-2 mb-0">{{ __('Esta acta fue anulada y no tiene validez.', 'actasentrega') }}</div>
             {% endif %}
           </div>
-          <div class="card-footer d-flex gap-2">
+          <div class="card-footer d-flex flex-wrap gap-2">
+            {% if a.me_toca_firmar %}
+              <a class="btn btn-success btn-sm" href="{{ firmar_base }}{{ a.id }}"><i class="ti ti-signature me-1"></i>{{ __('Revisar y firmar', 'actasentrega') }}</a>
+            {% elseif a.firma and a.firma.decision == 'aceptada' %}
+              <a class="btn btn-outline-success btn-sm" href="{{ firmar_base }}{{ a.id }}"><i class="ti ti-certificate me-1"></i>{{ __('Firmada', 'actasentrega') }} {{ a.firma.fecha|date('d/m/Y') }}</a>
+            {% endif %}
             {% if a.documents_id > 0 %}
-              <a class="btn btn-primary btn-sm" href="{{ pdf_base }}{{ a.id }}" target="_blank"><i class="ti ti-download me-1"></i>{{ __('Descargar PDF', 'actasentrega') }}</a>
+              <a class="btn btn-{{ a.me_toca_firmar ? 'outline-' }}primary btn-sm" href="{{ pdf_base }}{{ a.id }}" target="_blank"><i class="ti ti-download me-1"></i>{{ __('Descargar PDF', 'actasentrega') }}</a>
             {% endif %}
             <a class="btn btn-outline-secondary btn-sm" href="{{ verificar_base }}?n={{ a.numero|url_encode }}&h={{ a.huella_sha256 }}" target="_blank"><i class="ti ti-shield-check me-1"></i>{{ __('Verificar', 'actasentrega') }}</a>
           </div>

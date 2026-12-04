@@ -3,7 +3,7 @@
 
   <div class="d-flex align-items-center mb-3">
     <h2 class="mb-0 me-3"><i class="ti ti-file-certificate me-2"></i>{{ acta.numero }}</h2>
-    <span class="badge fs-5 {{ acta.estado == 'anulada' ? 'bg-danger-lt' : (acta.estado == 'firmada' ? 'bg-success-lt' : 'bg-blue-lt') }}">
+    <span class="badge fs-5 {{ acta.estado == 'anulada' ? 'bg-danger-lt' : (acta.estado == 'firmada' ? 'bg-success-lt' : (acta.estado == 'rechazada' ? 'bg-yellow-lt' : 'bg-blue-lt')) }}">
       {{ estados[acta.estado] ?? acta.estado }}
     </span>
     {% if pdf_url %}
@@ -79,6 +79,51 @@
     </div>
 
     <div class="col-lg-4">
+      {# Firma electrónica del usuario #}
+      <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title"><i class="ti ti-signature me-1"></i>{{ __('Firma del usuario', 'actasentrega') }}</h3></div>
+        <div class="card-body small">
+          {% if firma and firma.decision == 'aceptada' %}
+            <div class="text-success fw-bold mb-2"><i class="ti ti-circle-check me-1"></i>{{ __('Firmada electrónicamente', 'actasentrega') }}</div>
+            <dl class="row mb-2">
+              <dt class="col-5">{{ __('Firmante', 'actasentrega') }}</dt><dd class="col-7">{{ firmante }}</dd>
+              <dt class="col-5">{{ __('Fecha', 'actasentrega') }}</dt><dd class="col-7">{{ firma.fecha }}</dd>
+              <dt class="col-5">{{ __('IP', 'actasentrega') }}</dt><dd class="col-7">{{ firma.ip }}{% if firma.ip_reenviada %} <span class="text-muted">({{ firma.ip_reenviada }})</span>{% endif %}</dd>
+              <dt class="col-5">{{ __('Autenticación', 'actasentrega') }}</dt><dd class="col-7">{{ firma_metodo }}</dd>
+              <dt class="col-5">{{ __('Texto aceptado', 'actasentrega') }}</dt><dd class="col-7">{{ __('versión', 'actasentrega') }} {{ firma.texto_version }}</dd>
+            </dl>
+            {% if firma_integra %}
+              <div class="text-success mb-2"><i class="ti ti-shield-check me-1"></i>{{ __('Evidencia íntegra', 'actasentrega') }}</div>
+            {% else %}
+              <div class="text-danger mb-2"><i class="ti ti-shield-x me-1"></i>{{ __('La evidencia de la firma fue alterada en la base de datos.', 'actasentrega') }}</div>
+            {% endif %}
+            {% if constancia_url %}
+              <a class="btn btn-outline-success btn-sm w-100" href="{{ constancia_url }}" target="_blank"><i class="ti ti-certificate me-1"></i>{{ __('Constancia de firma', 'actasentrega') }}</a>
+            {% endif %}
+          {% elseif firma and firma.decision == 'rechazada' %}
+            <div class="text-warning fw-bold mb-1"><i class="ti ti-alert-triangle me-1"></i>{{ firmante }} {{ __('no estuvo de acuerdo', 'actasentrega') }} · {{ firma.fecha }}</div>
+            <div class="p-2 bg-yellow-lt rounded mb-2">{{ firma.motivo }}</div>
+            <div class="text-muted">{{ __('Revise el inventario, anule esta acta y genere una nueva.', 'actasentrega') }}</div>
+          {% elseif acta.estado == 'generada' %}
+            <p class="mb-2">{{ __('Pendiente de la firma de', 'actasentrega') }} <b>{{ firmante }}</b>.</p>
+            <div class="input-group input-group-sm mb-2">
+              <input class="form-control" type="text" readonly value="{{ url_firma }}" id="actasentrega-url-firma">
+              <button class="btn btn-outline-secondary" type="button" title="{{ __('Copiar enlace', 'actasentrega') }}"
+                      onclick="navigator.clipboard.writeText(document.getElementById('actasentrega-url-firma').value); this.innerHTML='<i class=&quot;ti ti-check&quot;></i>';"><i class="ti ti-copy"></i></button>
+            </div>
+            {% if puede_editar %}
+            <form method="post" action="{{ form_url }}">
+              <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="id" value="{{ acta.id }}">
+              <button type="submit" name="reenviar" value="1" class="btn btn-outline-primary btn-sm w-100"><i class="ti ti-mail-forward me-1"></i>{{ __('Reenviar enlace por correo', 'actasentrega') }}</button>
+            </form>
+            {% endif %}
+          {% else %}
+            <span class="text-muted">{{ __('Sin firma electrónica.', 'actasentrega') }}</span>
+          {% endif %}
+        </div>
+      </div>
+
       {% if puede_editar and transiciones is not empty %}
       <div class="card mb-3">
         <div class="card-header"><h3 class="card-title">{{ __('Cambiar estado', 'actasentrega') }}</h3></div>
@@ -87,8 +132,9 @@
           <form method="post" action="{{ form_url }}" class="mb-3">
             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="id" value="{{ acta.id }}">
-            <p class="text-muted small">{{ __('Márquela como firmada cuando tenga la copia firmada por ambas partes.', 'actasentrega') }}</p>
-            <button type="submit" name="firmar" value="1" class="btn btn-success w-100"><i class="ti ti-signature me-1"></i>{{ __('Marcar como firmada', 'actasentrega') }}</button>
+            <p class="text-muted small">{{ __('Solo si el usuario firmó una copia en papel. Lo normal es que firme con el enlace que recibió por correo.', 'actasentrega') }}</p>
+            <button type="submit" name="firmar" value="1" class="btn btn-outline-success w-100"
+                    onclick="return confirm('{{ __('¿Confirma que tiene la copia en papel firmada por ambas partes?', 'actasentrega')|e('js') }}');"><i class="ti ti-writing-sign me-1"></i>{{ __('Marcar como firmada en papel', 'actasentrega') }}</button>
           </form>
           {% endif %}
           {% if 'anulada' in transiciones %}

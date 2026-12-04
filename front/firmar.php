@@ -1,0 +1,85 @@
+<?php
+
+/**
+ * Revisión y firma electrónica del acta por el usuario (destino del enlace del correo).
+ * Requiere sesión: GLPI pide iniciar sesión (SSO) y vuelve aquí.
+ *
+ * @copyright 2026 Ramiro Alfonso España Tejada
+ * @license   GPL-3.0-or-later
+ */
+
+use Glpi\Application\View\TemplateRenderer;
+use Glpi\Exception\Http\AccessDeniedHttpException;
+use GlpiPlugin\Actasentrega\Acta;
+use GlpiPlugin\Actasentrega\ActaBuilder;
+use GlpiPlugin\Actasentrega\ActaItem;
+use GlpiPlugin\Actasentrega\Firma;
+use GlpiPlugin\Actasentrega\TextoLegal;
+
+/** @var array $CFG_GLPI */
+/** @var \DBmysql $DB */
+global $CFG_GLPI, $DB;
+
+Session::checkLoginUser();
+
+$id   = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
+$acta = new Acta();
+if (!$acta->getFromDB($id) || !$acta->puedeVerPropia()) {
+    throw new AccessDeniedHttpException();
+}
+$url = $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/firmar.php?id=' . $id;
+
+if (isset($_POST['confirmar_firma']) || isset($_POST['rechazar'])) {
+    $resultado = isset($_POST['confirmar_firma'])
+        ? (empty($_POST['acepto'])
+            ? __('Debe marcar la casilla de aceptación para firmar.', 'actasentrega')
+            : Firma::aceptar($acta, (string) ($_POST['huella'] ?? ''), (string) ($_POST['texto_version'] ?? '')))
+        : Firma::rechazar($acta, (string) ($_POST['huella'] ?? ''), (string) ($_POST['motivo'] ?? ''));
+
+    if ($resultado === true) {
+        Session::addMessageAfterRedirect(isset($_POST['confirmar_firma'])
+            ? __('Acta firmada. Puede descargar el acta y su constancia de firma cuando quiera desde «Mis actas».', 'actasentrega')
+            : __('Registramos que no está de acuerdo. TI revisará el inventario y le enviará una nueva acta.', 'actasentrega'));
+    } else {
+        Session::addMessageAfterRedirect(htmlspecialchars($resultado), false, ERROR);
+    }
+    Html::redirect($url);
+}
+
+$items = iterator_to_array($DB->request([
+    'FROM'  => ActaItem::getTable(),
+    'WHERE' => ['plugin_actasentrega_actas_id' => $id],
+]), false);
+foreach ($items as &$it) {
+    $it['detalle'] = (array) ActaBuilder::detalle($it['detalle'] ?? '');
+}
+unset($it);
+
+$firma = Firma::deActa($id);
+$titulo = sprintf(__('Acta %s', 'actasentrega'), $acta->fields['numero']);
+$helpdesk = Session::getCurrentInterface() === 'helpdesk';
+$helpdesk ? Html::helpHeader($titulo) : Html::header($titulo, '', 'tools', Acta::class);
+
+TemplateRenderer::getInstance()->display('@actasentrega/firmar.html.twig', [
+    'acta'          => $acta->fields,
+    'items'         => $items,
+    'etiquetas'     => ActaBuilder::DETALLE,
+    'tipos'         => Acta::getTipos(),
+    'estados'       => Acta::getEstados(),
+    'personas'      => Acta::personasFirmadas($acta->fields),
+    'tecnico'       => Acta::nombreUsuario((int) $acta->fields['users_id_tecnico']),
+    'firmante'      => Acta::nombreUsuario(Firma::firmanteId($acta->fields)),
+    'es_firmante'   => (int) Session::getLoginUserID() === Firma::firmanteId($acta->fields),
+    'puede_firmar'  => Firma::puedeFirmar($acta),
+    'integridad'    => $acta->verificarIntegridad(),
+    'texto'         => Firma::textoLegal($acta),
+    'texto_version' => TextoLegal::VERSION,
+    'firma'         => $firma,
+    'form_url'      => $url,
+    'pdf_url'       => $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/descargar.php?vista=1&id=' . $id,
+    'constancia_url' => $firma && (int) ($firma['documents_id'] ?? 0) > 0
+        ? $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/descargar.php?constancia=1&id=' . $id : '',
+    'mis_actas_url' => $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/mis_actas.php',
+]);
+
+$helpdesk ? Html::helpFooter() : Html::footer();

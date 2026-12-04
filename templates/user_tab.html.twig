@@ -123,7 +123,7 @@
               <td>{{ tipos[acta.tipo] ?? acta.tipo }}</td>
               <td>{{ acta.fecha_generacion }}</td>
               <td>
-                <span class="badge {{ acta.estado == 'anulada' ? 'bg-danger-lt' : (acta.estado == 'firmada' ? 'bg-success-lt' : 'bg-blue-lt') }}">
+                <span class="badge {{ acta.estado == 'anulada' ? 'bg-danger-lt' : (acta.estado == 'firmada' ? 'bg-success-lt' : (acta.estado == 'rechazada' ? 'bg-yellow-lt' : 'bg-blue-lt')) }}">
                   {{ estados[acta.estado] ?? acta.estado }}
                 </span>
               </td>

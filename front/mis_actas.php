@@ -11,6 +11,10 @@
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Actasentrega\Acta;
 
+/** @var array $CFG_GLPI */
+/** @var \DBmysql $DB */
+global $CFG_GLPI, $DB;
+
 Session::checkLoginUser();
 
 $titulo = __('Mis actas', 'actasentrega');
@@ -26,6 +30,7 @@ TemplateRenderer::getInstance()->display('@actasentrega/mis_actas.html.twig', [
     'estados'  => Acta::getEstados(),
     'pdf_base' => $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/descargar.php?id=',
     'verificar_base' => $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/verificar.php',
+    'firmar_base'    => $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/firmar.php?id=',
 ]);
 
 if (Session::getCurrentInterface() === 'helpdesk') {

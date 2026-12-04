@@ -2,6 +2,23 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.1.0] — 2026-12-01
+
+### Agregado
+- Compatibilidad con **GLPI 12** (y se mantiene GLPI 11) con un solo código: `src/Compat.php` y clases base en `src/Base/`.
+- **Firma electrónica** del usuario desde un enlace (`front/firmar.php`): vista del PDF, ventana con las implicaciones legales y laborales, casilla de aceptación y confirmación; opción «No estoy de acuerdo» con motivo.
+- Evidencia de cada firma sellada con SHA-256 (tabla `glpi_plugin_actasentrega_firmas`) y **constancia de firma en PDF** guardada en Documentos.
+- Estado **rechazada** (solo lo asigna el usuario; luego se anula y se genera una nueva acta).
+- Notificaciones de GLPI: acta por firmar, recordatorio, firmada y rechazada, con plantillas editables.
+- Acción automática **recordatorios** (cada N días, máximo 5 por acta).
+- Ficha del acta: bloque «Firma del usuario», copiar enlace y reenviar por correo.
+- «Mis actas»: botón «Revisar y firmar» y aviso de pendientes.
+- Verificación pública: fecha de la firma y control de la evidencia.
+
+### Cambiado
+- «Marcar como firmada» pasa a ser «Marcar como firmada en papel», con confirmación.
+- La cobertura del panel no cuenta las actas rechazadas.
+
 ## [1.0.0] — 2026-11-08
 
 Primera versión estable, entregada como resultado del proyecto de grado.

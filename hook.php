@@ -8,6 +8,7 @@
  */
 
 use GlpiPlugin\Actasentrega\Acta;
+use GlpiPlugin\Actasentrega\Notificaciones;
 
 function plugin_actasentrega_install(): bool
 {
@@ -53,7 +54,7 @@ function plugin_actasentrega_install(): bool
             KEY `documents_id` (`documents_id`),
             KEY `estado` (`estado`),
             CONSTRAINT `chk_actas_tipo` CHECK (`tipo` IN ('entrega', 'devolucion', 'traslado')),
-            CONSTRAINT `chk_actas_estado` CHECK (`estado` IN ('generada', 'firmada', 'anulada')),
+            CONSTRAINT `chk_actas_estado` CHECK (`estado` IN ('generada', 'firmada', 'rechazada', 'anulada')),
             CONSTRAINT `chk_actas_consecutivo` CHECK (`consecutivo` > 0 AND `anio` >= 2000)
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC;");
     }
@@ -95,6 +96,36 @@ function plugin_actasentrega_install(): bool
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC;");
     }
 
+    // Firmas electrónicas (v1.1.0): una decisión por acta (aceptada o rechazada) con su evidencia sellada.
+    $table = 'glpi_plugin_actasentrega_firmas';
+    if (!$DB->tableExists($table)) {
+        $DB->doQuery("CREATE TABLE `$table` (
+            `id` int {$sign} NOT NULL AUTO_INCREMENT,
+            `plugin_actasentrega_actas_id` int {$sign} NOT NULL DEFAULT '0',
+            `decision` varchar(20) NOT NULL,
+            `users_id` int {$sign} NOT NULL DEFAULT '0',
+            `fecha` timestamp NULL DEFAULT NULL,
+            `ip` varchar(45) NOT NULL DEFAULT '',
+            `ip_reenviada` varchar(255) NOT NULL DEFAULT '',
+            `user_agent` varchar(500) NOT NULL DEFAULT '',
+            `metodo_autenticacion` varchar(100) NOT NULL DEFAULT '',
+            `huella_acta` char(64) NOT NULL,
+            `huella_pdf` char(64) DEFAULT NULL,
+            `texto_version` varchar(20) NOT NULL,
+            `texto_aceptado` text,
+            `texto_sha256` char(64) NOT NULL,
+            `motivo` text,
+            `evidencia` text,
+            `evidencia_sha256` char(64) NOT NULL,
+            `documents_id` int {$sign} NOT NULL DEFAULT '0',
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `plugin_actasentrega_actas_id` (`plugin_actasentrega_actas_id`),
+            KEY `users_id` (`users_id`),
+            KEY `documents_id` (`documents_id`),
+            CONSTRAINT `chk_firmas_decision` CHECK (`decision` IN ('aceptada', 'rechazada'))
+        ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC;");
+    }
+
     // Actualización desde 0.1.0: especificaciones técnicas por activo y accesorios del acta.
     // Las actas antiguas quedan con estos campos vacíos y se siguen verificando con el formato v1.
     $migration->addField('glpi_plugin_actasentrega_actas', 'accesorios', 'text', ['after' => 'observaciones']);
@@ -121,9 +152,14 @@ function plugin_actasentrega_install(): bool
     ) {
         $existentes[] = $r['CONSTRAINT_NAME'];
     }
+    // v1.1.0: el estado «rechazada» se agrega a la restricción de estados (se recrea).
+    if (in_array('chk_actas_estado', $existentes, true)) {
+        $DB->doQuery('ALTER TABLE `glpi_plugin_actasentrega_actas` DROP CONSTRAINT `chk_actas_estado`');
+        $existentes = array_diff($existentes, ['chk_actas_estado']);
+    }
     $checks = [
         'chk_actas_tipo'        => "`tipo` IN ('entrega', 'devolucion', 'traslado')",
-        'chk_actas_estado'      => "`estado` IN ('generada', 'firmada', 'anulada')",
+        'chk_actas_estado'      => "`estado` IN ('generada', 'firmada', 'rechazada', 'anulada')",
         'chk_actas_consecutivo' => '`consecutivo` > 0 AND `anio` >= 2000',
     ];
     foreach ($checks as $nombre => $regla) {
@@ -131,6 +167,16 @@ function plugin_actasentrega_install(): bool
             $DB->doQuery("ALTER TABLE `glpi_plugin_actasentrega_actas` ADD CONSTRAINT `$nombre` CHECK ($regla)");
         }
     }
+
+    // Correos (enlace de firma, recordatorio, firmada, rechazada) y tarea de recordatorios
+    Notificaciones::instalar();
+    CronTask::register(Acta::class, 'recordatorios', DAY_TIMESTAMP, [
+        'param'   => Notificaciones::DIAS_ENTRE_RECORDATORIOS,
+        'state'   => CronTask::STATE_WAITING,
+        'hourmin' => 7,
+        'hourmax' => 18,
+        'comment' => 'Actas de entrega: recordatorios de firma',
+    ]);
     return true;
 }
 
@@ -145,6 +191,7 @@ function plugin_actasentrega_uninstall(): bool
             'glpi_plugin_actasentrega_actas',
             'glpi_plugin_actasentrega_actas_items',
             'glpi_plugin_actasentrega_eventos',
+            'glpi_plugin_actasentrega_firmas',
         ] as $table
     ) {
         if ($DB->tableExists($table)) {
@@ -152,6 +199,8 @@ function plugin_actasentrega_uninstall(): bool
         }
     }
 
+    Notificaciones::desinstalar();
+    CronTask::unregister('actasentrega');
     ProfileRight::deleteProfileRights([Acta::$rightname]);
     return true;
 }
