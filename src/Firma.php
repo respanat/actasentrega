@@ -28,6 +28,10 @@ final class Firma
     public const ACEPTADA  = 'aceptada';
     public const RECHAZADA = 'rechazada';
 
+    /** Cómo llegó el usuario a la página de firma. */
+    public const CANAL_ENLACE = 'enlace';
+    public const CANAL_QR     = 'qr';
+
     /** Usuario que debe firmar el acta. */
     public static function firmanteId(array $fields): int
     {
@@ -78,23 +82,44 @@ final class Firma
      * @param string $huella_vista huella del acta que tenía la página cuando el usuario pulsó confirmar
      * @return true|string true, o el motivo por el que no se registró
      */
-    public static function aceptar(Acta $acta, string $huella_vista, string $version_texto): true|string
-    {
-        return self::registrar($acta, self::ACEPTADA, $huella_vista, $version_texto, '');
+    public static function aceptar(
+        Acta $acta,
+        string $huella_vista,
+        string $version_texto,
+        string $imagen = '',
+        string $trazo = '',
+        string $canal = self::CANAL_ENLACE
+    ): true|string {
+        $dibujo = FirmaDibujada::validar($imagen, $trazo);
+        if (is_string($dibujo)) {
+            return __($dibujo, 'actasentrega');
+        }
+        return self::registrar($acta, self::ACEPTADA, $huella_vista, $version_texto, '', $dibujo, $canal);
     }
 
     /** @return true|string */
-    public static function rechazar(Acta $acta, string $huella_vista, string $motivo): true|string
+    public static function rechazar(Acta $acta, string $huella_vista, string $motivo, string $canal = self::CANAL_ENLACE): true|string
     {
         $motivo = trim($motivo);
         if (mb_strlen($motivo) < 5) {
             return __('Indique el motivo por el que no está de acuerdo.', 'actasentrega');
         }
-        return self::registrar($acta, self::RECHAZADA, $huella_vista, TextoLegal::VERSION, mb_substr($motivo, 0, 1000));
+        return self::registrar($acta, self::RECHAZADA, $huella_vista, TextoLegal::VERSION, mb_substr($motivo, 0, 1000), null, $canal);
     }
 
-    private static function registrar(Acta $acta, string $decision, string $huella_vista, string $version_texto, string $motivo): true|string
-    {
+    /**
+     * @param array{imagen: string, trazo: string, puntos: int, trazos: int}|null $dibujo firma dibujada ya validada
+     */
+    private static function registrar(
+        Acta $acta,
+        string $decision,
+        string $huella_vista,
+        string $version_texto,
+        string $motivo,
+        ?array $dibujo = null,
+        string $canal = self::CANAL_ENLACE
+    ): true|string {
+        $canal = $canal === self::CANAL_QR ? self::CANAL_QR : self::CANAL_ENLACE;
         /** @var \DBmysql $DB */
         global $DB;
 
@@ -116,7 +141,7 @@ final class Firma
         $user->getFromDB((int) Session::getLoginUserID());
         $texto = TextoLegal::textoPlano(self::textoLegal($acta));
 
-        $evidencia = self::evidencia($acta, $user, $decision, $texto, $motivo);
+        $evidencia = self::evidencia($acta, $user, $decision, $texto, $motivo, $dibujo, $canal);
         $sello     = hash('sha256', self::json($evidencia));
 
         $DB->beginTransaction();
@@ -138,13 +163,16 @@ final class Firma
                 'motivo'               => $motivo,
                 'evidencia'            => self::json($evidencia),
                 'evidencia_sha256'     => $sello,
+                'canal'                => $canal,
+                'firma_imagen'         => $dibujo['imagen'] ?? null,
+                'firma_trazo'          => $dibujo['trazo'] ?? null,
             ]);
             $ok = $acta->update([
                 'id'             => $acta->getID(),
                 'estado'         => $decision === self::ACEPTADA ? Acta::ESTADO_FIRMADA : Acta::ESTADO_RECHAZADA,
                 '_desde_firma'   => true,
                 '_detalle_firma' => $decision === self::ACEPTADA
-                    ? sprintf('firma electrónica · IP %s · sello %s', $evidencia['ip'], substr($sello, 0, 16))
+                    ? sprintf('firma electrónica%s · IP %s · sello %s', $canal === self::CANAL_QR ? ' (QR en el teléfono)' : '', $evidencia['ip'], substr($sello, 0, 16))
                     : 'rechazada por el usuario: ' . $motivo,
             ]);
             if (!$ok) {
@@ -181,10 +209,17 @@ final class Firma
     }
 
     /** Evidencia de la firma. Todo lo que entra aquí queda sellado con SHA-256. */
-    public static function evidencia(Acta $acta, User $user, string $decision, string $texto, string $motivo): array
-    {
+    public static function evidencia(
+        Acta $acta,
+        User $user,
+        string $decision,
+        string $texto,
+        string $motivo,
+        ?array $dibujo = null,
+        string $canal = self::CANAL_ENLACE
+    ): array {
         $ahora = new \DateTimeImmutable('now');
-        return [
+        $ev = [
             'acta'                 => (string) $acta->fields['numero'],
             'decision'             => $decision,
             'usuario_id'           => $user->getID(),
@@ -203,7 +238,16 @@ final class Firma
             'texto_version'        => TextoLegal::VERSION,
             'texto_sha256'         => hash('sha256', $texto),
             'motivo'               => $motivo,
+            'canal'                => $canal,
         ];
+        if ($dibujo !== null) {
+            // La imagen y el trazo quedan en sus columnas; la evidencia sella su huella
+            $ev['firma_imagen_sha256'] = hash('sha256', (string) base64_decode($dibujo['imagen']));
+            $ev['firma_trazo_sha256']  = hash('sha256', $dibujo['trazo']);
+            $ev['firma_puntos']        = $dibujo['puntos'];
+            $ev['firma_trazos']        = $dibujo['trazos'];
+        }
+        return $ev;
     }
 
     /** Comprueba que la evidencia guardada no fue alterada. */
@@ -216,7 +260,20 @@ final class Firma
             && ($ev['huella_acta'] ?? '') === $firma['huella_acta']
             && ($ev['ip'] ?? '') === $firma['ip']
             && ($ev['decision'] ?? '') === $firma['decision']
-            && (int) ($ev['usuario_id'] ?? 0) === (int) $firma['users_id'];
+            && (int) ($ev['usuario_id'] ?? 0) === (int) $firma['users_id']
+            && self::dibujoIntegro($ev, $firma);
+    }
+
+    /** La imagen y el trazo guardados corresponden a las huellas selladas (o no hay firma dibujada en ninguno de los dos). */
+    private static function dibujoIntegro(array $ev, array $firma): bool
+    {
+        $imagen = (string) ($firma['firma_imagen'] ?? '');
+        $trazo  = (string) ($firma['firma_trazo'] ?? '');
+        if (!isset($ev['firma_imagen_sha256'])) {
+            return $imagen === '' && $trazo === '';
+        }
+        return hash_equals((string) $ev['firma_imagen_sha256'], hash('sha256', (string) base64_decode($imagen)))
+            && hash_equals((string) ($ev['firma_trazo_sha256'] ?? ''), hash('sha256', $trazo));
     }
 
     public static function metodoAutenticacion(): string

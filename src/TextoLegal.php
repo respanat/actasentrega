@@ -15,19 +15,19 @@ namespace GlpiPlugin\Actasentrega;
 
 final class TextoLegal
 {
-    public const VERSION = '2026-12-01';
+    public const VERSION = '2026-12-04';
 
     /**
      * @return array{titulo: string, intro: string, puntos: string[], cierre: string}
      */
     public static function para(string $tipo, string $anterior = ''): array
     {
-        $firma = 'Firma electrónicamente esta acta con su cuenta corporativa, autenticada en GLPI. Es una firma electrónica '
+        $firma = 'Firma electrónicamente esta acta con su cuenta corporativa, autenticada en GLPI, y con la firma que dibuja en pantalla. Es una firma electrónica '
             . '(no una firma digital con certificado) y tiene la misma validez y efectos jurídicos que su firma manuscrita '
             . '(Ley 527 de 1999, art. 7, y Decreto 2364 de 2012, compilado en el Decreto 1074 de 2015).';
 
         $evidencia = 'Acepta que se registren como evidencia de esta firma la fecha y hora, la dirección IP, el navegador, '
-            . 'el método de autenticación y la huella SHA-256 del acta. Estos datos se tratan conforme a la Ley 1581 de 2012 '
+            . 'el método de autenticación, su firma dibujada con su trazo y la huella SHA-256 del acta. Estos datos se tratan conforme a la Ley 1581 de 2012 '
             . 'y solo para acreditar la firma.';
 
         $desacuerdo = 'Si algo no coincide con lo que recibió o entregó (un activo, un número de serie, un accesorio o el estado), '

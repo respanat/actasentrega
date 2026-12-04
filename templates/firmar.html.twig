@@ -16,7 +16,10 @@
       <i class="ti ti-signature fs-2 me-3"></i>
       <div class="flex-fill">
         <b>{{ __('Acta firmada electrónicamente', 'actasentrega') }}</b> {{ __('por', 'actasentrega') }} {{ firmante }} · {{ firma.fecha|date('d/m/Y H:i') }}
-        <div class="small text-muted">{{ __('Sello de la evidencia', 'actasentrega') }}: <code>{{ firma.evidencia_sha256 }}</code></div>
+        <div class="small text-muted text-break">{{ __('Sello de la evidencia', 'actasentrega') }}: <code>{{ firma.evidencia_sha256 }}</code></div>
+        {% if firma.firma_imagen %}
+          <img src="data:image/jpeg;base64,{{ firma.firma_imagen }}" alt="{{ __('Firma dibujada', 'actasentrega') }}" class="mt-2 border rounded bg-white" style="max-width: 260px; width: 100%">
+        {% endif %}
       </div>
       {% if constancia_url %}
         <a class="btn btn-success btn-sm ms-2" href="{{ constancia_url }}" target="_blank"><i class="ti ti-certificate me-1"></i>{{ __('Constancia de firma', 'actasentrega') }}</a>
@@ -50,7 +53,12 @@
           <h3 class="card-title"><i class="ti ti-file-type-pdf me-1"></i>{{ __('Documento', 'actasentrega') }}</h3>
           <a class="btn btn-sm btn-outline-secondary ms-auto" href="{{ pdf_url }}" target="_blank"><i class="ti ti-external-link me-1"></i>{{ __('Abrir en otra pestaña', 'actasentrega') }}</a>
         </div>
-        <iframe src="{{ pdf_url }}#view=FitH" title="{{ acta.numero }}" style="width:100%;height:78vh;border:0;display:block"></iframe>
+        <iframe src="{{ pdf_url }}#view=FitH" title="{{ acta.numero }}" class="d-none d-md-block" style="width:100%;height:78vh;border:0"></iframe>
+        <div class="card-body d-md-none text-center">
+          <i class="ti ti-file-type-pdf" style="font-size: 3rem"></i>
+          <p class="mb-2">{{ __('En el teléfono, el documento se abre aparte. Revíselo completo antes de firmar.', 'actasentrega') }}</p>
+          <a class="btn btn-outline-primary w-100" href="{{ pdf_url }}" target="_blank"><i class="ti ti-eye me-1"></i>{{ __('Ver el acta completa (PDF)', 'actasentrega') }}</a>
+        </div>
       </div>
     </div>
 
@@ -99,8 +107,11 @@
 {% if puede_firmar and integridad.valida %}
 {# Splash con las implicaciones legales y laborales #}
 <div class="modal modal-blur fade" id="actasentrega-modal-firma" tabindex="-1" aria-labelledby="actasentrega-titulo-firma" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
     <form class="modal-content" method="post" action="{{ form_url }}" id="actasentrega-form-firma">
+      <input type="hidden" name="canal" value="{{ canal }}">
+      <input type="hidden" name="firma_imagen" id="actasentrega-firma-imagen" value="">
+      <input type="hidden" name="firma_trazo" id="actasentrega-firma-trazo" value="">
       <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="id" value="{{ acta.id }}">
       <input type="hidden" name="huella" value="{{ acta.huella_sha256 }}">
@@ -117,7 +128,7 @@
           {{ __('Firma', 'actasentrega') }}: <b>{{ firmante }}</b>
         </div>
         <p class="fw-bold">{{ texto.intro }}</p>
-        <div id="actasentrega-texto-legal" class="border rounded p-3" style="max-height: 42vh; overflow-y: auto">
+        <div id="actasentrega-texto-legal" class="border rounded p-3" style="max-height: 34vh; overflow-y: auto">
           <ol class="mb-0 ps-3">
             {% for p in texto.puntos %}<li class="mb-2">{{ p }}</li>{% endfor %}
           </ol>
@@ -130,6 +141,17 @@
           <span class="form-check-label fw-bold">{{ texto.cierre }}</span>
         </label>
         <div class="small text-muted">{{ __('Versión del texto', 'actasentrega') }} {{ texto_version }}</div>
+
+        <div class="mt-3">
+          <div class="d-flex align-items-center mb-1">
+            <label class="fw-bold mb-0" for="actasentrega-lienzo"><i class="ti ti-writing-sign me-1"></i>{{ __('Dibuje su firma', 'actasentrega') }}</label>
+            <button type="button" class="btn btn-sm btn-ghost-secondary ms-auto" id="actasentrega-borrar"><i class="ti ti-eraser me-1"></i>{{ __('Borrar', 'actasentrega') }}</button>
+          </div>
+          <canvas id="actasentrega-lienzo" class="border rounded w-100 d-block"
+                  style="height: 190px; background: #fff; touch-action: none; cursor: crosshair"
+                  aria-label="{{ __('Recuadro para dibujar la firma con el dedo o el mouse', 'actasentrega') }}"></canvas>
+          <div class="small text-muted mt-1">{{ __('Firme con el dedo (en el teléfono) o con el mouse, como lo hace en papel.', 'actasentrega') }}</div>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">{{ __('Cancelar', 'actasentrega') }}</button>
@@ -147,6 +169,7 @@
       <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="id" value="{{ acta.id }}">
       <input type="hidden" name="huella" value="{{ acta.huella_sha256 }}">
+      <input type="hidden" name="canal" value="{{ canal }}">
       <div class="modal-status bg-danger"></div>
       <div class="modal-header">
         <h3 class="modal-title" id="actasentrega-titulo-rechazo">{{ __('No estoy de acuerdo', 'actasentrega') }}</h3>
@@ -172,12 +195,84 @@
   const confirmar = document.getElementById('actasentrega-confirmar');
   const aviso = document.getElementById('actasentrega-aviso-scroll');
   const form = document.getElementById('actasentrega-form-firma');
+  const lienzo = document.getElementById('actasentrega-lienzo');
+  const ctx = lienzo.getContext('2d');
+  const MIN_PUNTOS = 15;
+  let trazos = [], actual = null, t0 = null, dibujando = false;
+
+  const puntos = () => trazos.reduce((n, t) => n + t.length, 0);
+  const actualizar = () => { confirmar.disabled = !(acepto.checked && puntos() >= MIN_PUNTOS); };
+
+  // Texto legal: la casilla se habilita al llegar al final
   const habilitar = () => { acepto.disabled = false; aviso.classList.add('d-none'); };
   const revisar = () => { if (caja.scrollTop + caja.clientHeight >= caja.scrollHeight - 8) { habilitar(); } };
   caja.addEventListener('scroll', revisar);
-  document.getElementById('actasentrega-modal-firma').addEventListener('shown.bs.modal', revisar);
-  acepto.addEventListener('change', () => { confirmar.disabled = !acepto.checked; });
-  form.addEventListener('submit', () => {
+  acepto.addEventListener('change', actualizar);
+
+  // Lienzo con resolución real de la pantalla (nítido en teléfonos)
+  const preparar = () => {
+    const r = lienzo.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    lienzo.width = Math.round(r.width * dpr);
+    lienzo.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b1f3a';
+    redibujar();
+  };
+  const redibujar = () => {
+    const r = lienzo.getBoundingClientRect();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, r.width, r.height);
+    for (const t of trazos) {
+      ctx.beginPath();
+      t.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+      if (t.length === 1) { ctx.lineTo(t[0][0] + 0.1, t[0][1] + 0.1); }
+      ctx.stroke();
+    }
+  };
+  const pos = (e) => { const r = lienzo.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+
+  lienzo.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    lienzo.setPointerCapture(e.pointerId);
+    if (t0 === null) { t0 = performance.now(); }
+    const [x, y] = pos(e);
+    actual = [[x, y, Math.round(performance.now() - t0)]];
+    trazos.push(actual);
+    dibujando = true;
+    ctx.beginPath(); ctx.moveTo(x, y);
+  });
+  lienzo.addEventListener('pointermove', (e) => {
+    if (!dibujando) { return; }
+    e.preventDefault();
+    const [x, y] = pos(e);
+    actual.push([x, y, Math.round(performance.now() - t0)]);
+    ctx.lineTo(x, y); ctx.stroke();
+  });
+  const terminar = () => { if (dibujando) { dibujando = false; actualizar(); } };
+  lienzo.addEventListener('pointerup', terminar);
+  lienzo.addEventListener('pointercancel', terminar);
+  lienzo.addEventListener('pointerleave', terminar);
+
+  document.getElementById('actasentrega-borrar').addEventListener('click', () => {
+    trazos = []; t0 = null; redibujar(); actualizar();
+  });
+
+  const modal = document.getElementById('actasentrega-modal-firma');
+  modal.addEventListener('shown.bs.modal', () => { preparar(); revisar(); });
+  window.addEventListener('resize', () => { if (modal.classList.contains('show')) { preparar(); } });
+
+  form.addEventListener('submit', (e) => {
+    if (!(acepto.checked && puntos() >= MIN_PUNTOS)) { e.preventDefault(); return; }
+    // Imagen JPEG con fondo blanco, recortada a una resolución razonable
+    const r = lienzo.getBoundingClientRect();
+    const salida = document.createElement('canvas');
+    const escala = Math.min(2, 1200 / r.width);
+    salida.width = Math.round(r.width * escala); salida.height = Math.round(r.height * escala);
+    const c2 = salida.getContext('2d');
+    c2.fillStyle = '#ffffff'; c2.fillRect(0, 0, salida.width, salida.height);
+    c2.drawImage(lienzo, 0, 0, salida.width, salida.height);
+    document.getElementById('actasentrega-firma-imagen').value = salida.toDataURL('image/jpeg', 0.9);
+    document.getElementById('actasentrega-firma-trazo').value = JSON.stringify(trazos);
     confirmar.disabled = true;
     confirmar.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>{{ __('Firmando…', 'actasentrega')|e('js') }}';
   });

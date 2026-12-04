@@ -40,7 +40,7 @@ spl_autoload_register(function ($c) {
 
 use GlpiPlugin\Actasentrega as P;
 
-foreach (['Acta', 'ActaItem', 'Profile', 'NotificationTargetActa', 'Firma', 'Notificaciones', 'ConstanciaRenderer', 'TextoLegal'] as $c) {
+foreach (['Acta', 'ActaItem', 'Profile', 'NotificationTargetActa', 'Firma', 'Notificaciones', 'ConstanciaRenderer', 'TextoLegal', 'Qr', 'FirmaDibujada'] as $c) {
     if (!class_exists("GlpiPlugin\\Actasentrega\\$c")) {
         echo "FALTA $c\n";
         exit(1);

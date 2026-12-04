@@ -126,6 +126,17 @@ function plugin_actasentrega_install(): bool
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC;");
     }
 
+    // v1.2.0: firma dibujada (imagen JPEG en base64 y trazo) y canal por el que se firmó
+    foreach ([
+        'canal'        => "varchar(20) NOT NULL DEFAULT 'enlace' AFTER `evidencia_sha256`",
+        'firma_imagen' => 'mediumtext AFTER `canal`',
+        'firma_trazo'  => 'mediumtext AFTER `firma_imagen`',
+    ] as $campo => $definicion) {
+        if (!$DB->fieldExists($table, $campo)) {
+            $DB->doQuery("ALTER TABLE `$table` ADD `$campo` $definicion");
+        }
+    }
+
     // Actualización desde 0.1.0: especificaciones técnicas por activo y accesorios del acta.
     // Las actas antiguas quedan con estos campos vacíos y se siguen verificando con el formato v1.
     $migration->addField('glpi_plugin_actasentrega_actas', 'accesorios', 'text', ['after' => 'observaciones']);

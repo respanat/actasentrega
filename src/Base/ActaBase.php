@@ -18,6 +18,7 @@ namespace GlpiPlugin\Actasentrega\Base;
 use GlpiPlugin\Actasentrega\ActaItem;
 use GlpiPlugin\Actasentrega\Firma;
 use GlpiPlugin\Actasentrega\Notificaciones;
+use GlpiPlugin\Actasentrega\Qr;
 use GlpiPlugin\Actasentrega\ActaBuilder;
 use GlpiPlugin\Actasentrega\PdfRenderer;
 
@@ -798,6 +799,9 @@ abstract class ActaBase extends CommonDBTM
             'firma_metodo' => $firma ? (json_decode((string) $firma['evidencia'], true)['metodo_autenticacion'] ?? '') : '',
             'firmante'     => self::nombreUsuario(Firma::firmanteId($this->fields)),
             'url_firma'    => Firma::urlFirma($ID),
+            'url_qr'       => Firma::urlFirma($ID) . '&origen=qr',
+            'qr_svg'       => $this->fields['estado'] === self::ESTADO_GENERADA ? Qr::svg(Firma::urlFirma($ID) . '&origen=qr') : '',
+            'estado_url'   => $GLOBALS['CFG_GLPI']['root_doc'] . '/plugins/actasentrega/front/estado.php?id=' . $ID,
             'constancia_url' => $firma && (int) ($firma['documents_id'] ?? 0) > 0
                 ? $GLOBALS['CFG_GLPI']['root_doc'] . '/plugins/actasentrega/front/descargar.php?id=' . $ID . '&constancia=1' : '',
             'puede_editar' => self::canUpdate(),

@@ -91,7 +91,11 @@
               <dt class="col-5">{{ __('IP', 'actasentrega') }}</dt><dd class="col-7">{{ firma.ip }}{% if firma.ip_reenviada %} <span class="text-muted">({{ firma.ip_reenviada }})</span>{% endif %}</dd>
               <dt class="col-5">{{ __('Autenticación', 'actasentrega') }}</dt><dd class="col-7">{{ firma_metodo }}</dd>
               <dt class="col-5">{{ __('Texto aceptado', 'actasentrega') }}</dt><dd class="col-7">{{ __('versión', 'actasentrega') }} {{ firma.texto_version }}</dd>
+              <dt class="col-5">{{ __('Cómo', 'actasentrega') }}</dt><dd class="col-7">{{ firma.canal == 'qr' ? __('En persona, con QR en su teléfono', 'actasentrega') : __('Enlace del correo', 'actasentrega') }}</dd>
             </dl>
+            {% if firma.firma_imagen %}
+              <img src="data:image/jpeg;base64,{{ firma.firma_imagen }}" alt="{{ __('Firma dibujada', 'actasentrega') }}" class="border rounded bg-white mb-2 w-100">
+            {% endif %}
             {% if firma_integra %}
               <div class="text-success mb-2"><i class="ti ti-shield-check me-1"></i>{{ __('Evidencia íntegra', 'actasentrega') }}</div>
             {% else %}
@@ -106,6 +110,11 @@
             <div class="text-muted">{{ __('Revise el inventario, anule esta acta y genere una nueva.', 'actasentrega') }}</div>
           {% elseif acta.estado == 'generada' %}
             <p class="mb-2">{{ __('Pendiente de la firma de', 'actasentrega') }} <b>{{ firmante }}</b>.</p>
+            {% if qr_svg %}
+            <button type="button" class="btn btn-primary w-100 mb-2" data-bs-toggle="modal" data-bs-target="#actasentrega-modal-qr">
+              <i class="ti ti-qrcode me-1"></i>{{ __('Firmar ahora con el teléfono', 'actasentrega') }}
+            </button>
+            {% endif %}
             <div class="input-group input-group-sm mb-2">
               <input class="form-control" type="text" readonly value="{{ url_firma }}" id="actasentrega-url-firma">
               <button class="btn btn-outline-secondary" type="button" title="{{ __('Copiar enlace', 'actasentrega') }}"
@@ -172,3 +181,60 @@
     </div>
   </div>
 </div>
+
+{% if acta.estado == 'generada' and qr_svg %}
+<div class="modal modal-blur fade" id="actasentrega-modal-qr" tabindex="-1" aria-labelledby="actasentrega-titulo-qr" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-status bg-primary"></div>
+      <div class="modal-header">
+        <h3 class="modal-title" id="actasentrega-titulo-qr"><i class="ti ti-qrcode me-2"></i>{{ __('Firma en persona', 'actasentrega') }} · {{ acta.numero }}</h3>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Close') }}"></button>
+      </div>
+      <div class="modal-body text-center">
+        <p class="mb-3">{{ firmante }}: {{ __('escanee este código con la cámara de su teléfono, inicie sesión con su cuenta corporativa, revise el acta y fírmela con el dedo.', 'actasentrega') }}</p>
+        <div class="mx-auto p-2 bg-white rounded border" style="max-width: 300px">{{ qr_svg|raw }}</div>
+        <div class="mt-3 small text-muted" id="actasentrega-qr-estado">
+          <span class="spinner-border spinner-border-sm me-1"></span>{{ __('Esperando la firma…', 'actasentrega') }}
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="small text-muted me-auto text-truncate" style="max-width: 70%" title="{{ url_qr }}">{{ url_qr }}</span>
+        <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">{{ __('Cerrar', 'actasentrega') }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if acta.estado == 'generada' %}
+<script>
+// Mientras el acta esté pendiente, la ficha consulta su estado y se recarga sola cuando el usuario firma o rechaza.
+(function () {
+  const url = '{{ estado_url|e('js') }}';
+  const inicial = 'generada';
+  let pausa = 3000;
+  const revisar = async () => {
+    try {
+      const r = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
+      if (r.ok) {
+        const d = await r.json();
+        if (d.estado && d.estado !== inicial) {
+          const aviso = document.getElementById('actasentrega-qr-estado');
+          if (aviso) {
+            aviso.className = 'mt-3 fw-bold ' + (d.estado === 'firmada' ? 'text-success' : 'text-warning');
+            aviso.textContent = d.estado === 'firmada' ? '{{ __('¡Acta firmada!', 'actasentrega')|e('js') }}' : '{{ __('El usuario no estuvo de acuerdo.', 'actasentrega')|e('js') }}';
+          }
+          setTimeout(() => window.location.reload(), 1200);
+          return;
+        }
+      }
+    } catch (e) { pausa = Math.min(pausa * 2, 30000); }
+    // Más rápido con el QR abierto; más lento si la pestaña está en segundo plano
+    const qrAbierto = document.querySelector('#actasentrega-modal-qr.show');
+    setTimeout(revisar, document.hidden ? 30000 : (qrAbierto ? 2500 : Math.max(pausa, 10000)));
+  };
+  setTimeout(revisar, 3000);
+})();
+</script>
+{% endif %}

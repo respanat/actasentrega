@@ -20,6 +20,9 @@ namespace PHPUnit\Framework {
         public function assertNull($c): void { $this->ok($c === null, 'Se esperaba null'); }
         public function assertMatchesRegularExpression(string $p, string $s): void { $this->ok(preg_match($p, $s) === 1, "$s no cumple $p"); }
         public function assertStringContainsString(string $n, string $h): void { $this->ok(str_contains($h, $n), "No contiene $n"); }
+        public function assertIsArray($v): void { $this->ok(is_array($v), 'Se esperaba un arreglo'); }
+        public function assertIsString($v): void { $this->ok(is_string($v), 'Se esperaba una cadena'); }
+        public function assertStringStartsWith(string $p, string $s): void { $this->ok(str_starts_with($s, $p), "No empieza por $p"); }
     }
 }
 

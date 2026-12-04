@@ -27,14 +27,22 @@ $acta = new Acta();
 if (!$acta->getFromDB($id) || !$acta->puedeVerPropia()) {
     throw new AccessDeniedHttpException();
 }
-$url = $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/firmar.php?id=' . $id;
+$canal = (($_GET['origen'] ?? $_POST['canal'] ?? '') === Firma::CANAL_QR) ? Firma::CANAL_QR : Firma::CANAL_ENLACE;
+$url = $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/firmar.php?id=' . $id . ($canal === Firma::CANAL_QR ? '&origen=qr' : '');
 
 if (isset($_POST['confirmar_firma']) || isset($_POST['rechazar'])) {
     $resultado = isset($_POST['confirmar_firma'])
         ? (empty($_POST['acepto'])
             ? __('Debe marcar la casilla de aceptación para firmar.', 'actasentrega')
-            : Firma::aceptar($acta, (string) ($_POST['huella'] ?? ''), (string) ($_POST['texto_version'] ?? '')))
-        : Firma::rechazar($acta, (string) ($_POST['huella'] ?? ''), (string) ($_POST['motivo'] ?? ''));
+            : Firma::aceptar(
+                $acta,
+                (string) ($_POST['huella'] ?? ''),
+                (string) ($_POST['texto_version'] ?? ''),
+                (string) ($_POST['firma_imagen'] ?? ''),
+                (string) ($_POST['firma_trazo'] ?? ''),
+                $canal
+            ))
+        : Firma::rechazar($acta, (string) ($_POST['huella'] ?? ''), (string) ($_POST['motivo'] ?? ''), $canal);
 
     if ($resultado === true) {
         Session::addMessageAfterRedirect(isset($_POST['confirmar_firma'])
@@ -74,6 +82,7 @@ TemplateRenderer::getInstance()->display('@actasentrega/firmar.html.twig', [
     'integridad'    => $acta->verificarIntegridad(),
     'texto'         => Firma::textoLegal($acta),
     'texto_version' => TextoLegal::VERSION,
+    'canal'         => $canal,
     'firma'         => $firma,
     'form_url'      => $url,
     'pdf_url'       => $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/descargar.php?vista=1&id=' . $id,

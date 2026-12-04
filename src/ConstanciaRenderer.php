@@ -57,7 +57,13 @@ final class ConstanciaRenderer
             'Método de autenticación' => $ev['metodo_autenticacion'] ?? '',
             'Dirección IP'            => trim(($ev['ip'] ?? '') . (($ev['ip_reenviada'] ?? '') !== '' ? '   ·   reenviada por proxy: ' . $ev['ip_reenviada'] : '')),
             'Navegador'               => $ev['navegador'] ?? '',
+            'Cómo se firmó'           => ($ev['canal'] ?? '') === Firma::CANAL_QR
+                ? 'En persona: el firmante escaneó el código QR con su teléfono'
+                : 'Enlace recibido por correo o desde «Mis actas»',
         ];
+        if (isset($ev['firma_puntos'])) {
+            $filas['Firma dibujada'] = sprintf('%d trazos, %d puntos registrados', $ev['firma_trazos'] ?? 0, $ev['firma_puntos']);
+        }
         $tabla = '';
         foreach ($filas as $k => $v) {
             $tabla .= '<tr><td width="30%" style="background-color:#f1f4f8;"><b>' . $e($k) . '</b></td><td width="70%">' . $e($v) . '</td></tr>';
@@ -65,6 +71,10 @@ final class ConstanciaRenderer
         $huellas = '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Huella del acta (SHA-256)</b></td><td width="70%">' . $mono($firma['huella_acta']) . '</td></tr>'
             . '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Huella del PDF del acta</b></td><td width="70%">' . $mono($firma['huella_pdf']) . '</td></tr>'
             . '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Texto aceptado</b></td><td width="70%">Versión ' . $e($firma['texto_version']) . '<br/>' . $mono($firma['texto_sha256']) . '</td></tr>'
+            . (isset($ev['firma_imagen_sha256'])
+                ? '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Firma dibujada (imagen y trazo)</b></td><td width="70%">'
+                    . $mono($ev['firma_imagen_sha256']) . '<br/>' . $mono($ev['firma_trazo_sha256'] ?? '') . '</td></tr>'
+                : '')
             . '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Sello de la evidencia</b></td><td width="70%">' . $mono($firma['evidencia_sha256']) . '</td></tr>';
 
         $texto = nl2br($e($firma['texto_aceptado']));
@@ -81,12 +91,38 @@ final class ConstanciaRenderer
 y confirmó su firma. Esta constancia complementa el PDF del acta, que no se modifica: ambos se relacionan por la huella SHA-256.</p>
 <p style="font-size:9.5pt;color:#1F4E79;"><b>1. Firma</b></p>
 <table border="0.5" cellpadding="3" style="font-size:8.5pt;">{$tabla}</table>
+<!--FIRMA-->
 <p style="font-size:9.5pt;color:#1F4E79;"><b>2. Integridad</b></p>
 <table border="0.5" cellpadding="3" style="font-size:8.5pt;">{$huellas}</table>
 <p style="font-size:9.5pt;color:#1F4E79;"><b>3. Texto aceptado por el firmante</b></p>
 <p style="font-size:8pt;color:#333333;">{$texto}</p>
 HTML;
-        $pdf->writeHTML($html, true, false, true, false, '');
+        [$parte1, $parte2] = explode('<!--FIRMA-->', $html, 2);
+        $pdf->writeHTML($parte1, true, false, true, false, '');
+
+        // Firma dibujada por el usuario
+        $imagen = (string) ($firma['firma_imagen'] ?? '');
+        if ($imagen !== '') {
+            $bin = (string) base64_decode($imagen);
+            $dim = @getimagesizefromstring($bin);
+            if ($dim !== false) {
+                $ancho = 70;
+                $alto  = min(35, $ancho * $dim[1] / max(1, $dim[0]));
+                if ($pdf->GetY() + $alto + 12 > $pdf->getPageHeight() - 18) {
+                    $pdf->AddPage();
+                }
+                $y = $pdf->GetY() + 2;
+                $pdf->Image('@' . $bin, 18, $y, $ancho, $alto, 'JPG');
+                $pdf->SetDrawColor(120, 120, 120);
+                $pdf->Line(18, $y + $alto + 1, 18 + $ancho, $y + $alto + 1);
+                $pdf->SetXY(18, $y + $alto + 2);
+                $pdf->SetFont('dejavusans', '', 7.5);
+                $pdf->Cell($ancho, 4, (string) ($ev['usuario_nombre'] ?? ''), 0, 1, 'C');
+                $pdf->Ln(2);
+            }
+        }
+
+        $pdf->writeHTML($parte2, true, false, true, false, '');
 
         $pdf->Ln(4);
         if ($pdf->GetY() > $pdf->getPageHeight() - 50) {
