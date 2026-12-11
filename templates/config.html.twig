@@ -62,8 +62,11 @@
         <div class="form-hint">{{ __('Una línea opcional en el pie de cada página, encima del número del acta y la huella.', 'actasentrega') }}</div>
       </div>
     </div>
-    <div class="card-footer d-flex">
-      <button type="submit" name="guardar" value="1" class="btn btn-primary ms-auto"><i class="ti ti-device-floppy me-1"></i>{{ __('Guardar', 'actasentrega') }}</button>
+    <div class="card-footer d-flex flex-wrap gap-2">
+      <a class="btn btn-link link-secondary" href="{{ complementos_url }}"><i class="ti ti-arrow-left me-1"></i>{{ __('Volver a Complementos', 'actasentrega') }}</a>
+      <input type="hidden" name="guardar" value="1">
+      <button type="submit" class="btn btn-outline-primary ms-auto"><i class="ti ti-device-floppy me-1"></i>{{ __('Guardar', 'actasentrega') }}</button>
+      <button type="submit" name="volver" value="1" class="btn btn-primary"><i class="ti ti-check me-1"></i>{{ __('Guardar y volver', 'actasentrega') }}</button>
     </div>
   </form>
 </div>

@@ -21,6 +21,7 @@ global $CFG_GLPI;
 Session::checkRight('config', UPDATE);
 
 $url = $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/config.php';
+$url_complementos = $CFG_GLPI['root_doc'] . '/front/plugin.php';
 
 // Vista previa: acta de ejemplo (no se guarda) con el diseño vigente
 if (isset($_GET['vista_previa'])) {
@@ -73,11 +74,12 @@ if (isset($_POST['guardar'])) {
     }
 
     if ($errores === []) {
-        Session::addMessageAfterRedirect(__('Diseño guardado. Se aplica a las actas y constancias que se generen desde ahora.', 'actasentrega'));
-    } else {
-        foreach ($errores as $error) {
-            Session::addMessageAfterRedirect(htmlspecialchars($error), false, ERROR);
-        }
+        Session::addMessageAfterRedirect(__('Diseño del acta guardado. Se aplica a las actas y constancias que se generen desde ahora.', 'actasentrega'));
+        // «Guardar y volver» regresa a la lista de complementos; «Guardar» se queda para revisar la vista previa
+        Html::redirect(isset($_POST['volver']) ? $url_complementos : $url);
+    }
+    foreach ($errores as $error) {
+        Session::addMessageAfterRedirect(htmlspecialchars($error), false, ERROR);
     }
     Html::redirect($url);
 }
@@ -91,6 +93,7 @@ TemplateRenderer::getInstance()->display('@actasentrega/config.html.twig', [
     'logo'             => Diseno::logoDataUrl(),
     'entidad'          => PdfRenderer::organizacion(['organizacion' => ''], (int) ($_SESSION['glpiactive_entity'] ?? 0)),
     'form_url'         => $url,
+    'complementos_url' => $url_complementos,
     'vista_previa_url' => $url . '?vista_previa=1',
     'max_org'          => Diseno::MAX_ORGANIZACION,
     'max_pie'          => Diseno::MAX_PIE,
