@@ -31,11 +31,11 @@
       {% endif %}
     </div>
   {% elseif firma and firma.decision == 'rechazada' %}
-    <div class="alert alert-warning">
+    <div class="alert alert-warning"><div>
       <b>{{ __('No estuvo de acuerdo con esta acta', 'actasentrega') }}</b> ({{ firma.fecha|date('d/m/Y H:i') }}).
       {{ __('Motivo', 'actasentrega') }}: {{ firma.motivo }}<br>
       <span class="small">{{ __('TI revisará el inventario y le enviará una nueva acta.', 'actasentrega') }}</span>
-    </div>
+    </div></div>
   {% elseif acta.estado == 'rechazada' %}
     <div class="alert alert-warning">{{ __('La otra parte no estuvo de acuerdo con esta acta. TI la revisará y generará una nueva.', 'actasentrega') }}</div>
   {% elseif acta.estado == 'anulada' %}
@@ -43,15 +43,15 @@
   {% elseif acta.estado == 'firmada' %}
     <div class="alert alert-success">{{ __('Esta acta ya fue firmada.', 'actasentrega') }}</div>
   {% elseif not es_firmante %}
-    <div class="alert alert-info">{{ __('Esta acta está pendiente de la firma de', 'actasentrega') }} <b>{{ firmante }}</b>.</div>
+    <div class="alert alert-info"><div>{{ __('Esta acta está pendiente de la firma de', 'actasentrega') }} <b>{{ firmante }}</b>.</div></div>
   {% elseif not puede_firmar %}
-    <div class="alert alert-info">{{ __('Esta acta está pendiente de la firma de', 'actasentrega') }} <b>{{ firmante }}</b>. {{ __('Cuando firme, le llegará el aviso para que usted firme.', 'actasentrega') }}</div>
+    <div class="alert alert-info"><div>{{ __('Esta acta está pendiente de la firma de', 'actasentrega') }} <b>{{ firmante }}</b>. {{ __('Cuando firme, le llegará el aviso para que usted firme.', 'actasentrega') }}</div></div>
   {% elseif not integridad.valida %}
-    <div class="alert alert-danger"><b>{{ __('El acta no supera la verificación de integridad y no puede firmarse.', 'actasentrega') }}</b> {{ __('Avise a TI.', 'actasentrega') }}</div>
+    <div class="alert alert-danger"><div><b>{{ __('El acta no supera la verificación de integridad y no puede firmarse.', 'actasentrega') }}</b> {{ __('Avise a TI.', 'actasentrega') }}</div></div>
   {% elseif puede_firmar %}
-    <div class="alert alert-info">
+    <div class="alert alert-info"><div>
       <i class="ti ti-info-circle me-1"></i>{{ __('Revise el acta completa. Si todo coincide con lo que recibió o entregó, pulse «Firmar». Si algo no coincide, pulse «No estoy de acuerdo».', 'actasentrega') }}
-    </div>
+    </div></div>
   {% endif %}
 
   <div class="row g-3">
