@@ -70,25 +70,27 @@ final class PdfRenderer
 </table>
 HTML;
 
-        // 2. Activos: identificación y, debajo, sus especificaciones técnicas
-        $filas = '';
+        // 2. Activos: una tabla por activo con su identificación y, debajo, otra con sus especificaciones.
+        // Sin tablas anidadas: TCPDF 7 (GLPI 12) no respeta el ancho de una tabla dentro de otra.
+        $anchos = [5, 13, 17, 20, 16, 16, 13];
+        $celda  = fn (int $i, string $v, string $extra = '') => '<td width="' . $anchos[$i] . '%"' . $extra . '>' . $v . '</td>';
+        $activos_html = '<table border="0.5" cellpadding="3" style="font-size:8.5pt;"><tr ' . $th . '>'
+            . $celda(0, '#', ' align="center"') . $celda(1, 'Tipo') . $celda(2, 'Nombre') . $celda(3, 'Fabricante / modelo')
+            . $celda(4, 'N.º de serie') . $celda(5, 'N.º inventario') . $celda(6, 'Estado') . '</tr></table>';
         foreach (array_values($d['activos']) as $i => $a) {
             $modelo = trim(($a['fabricante'] ?? '') . ' ' . ($a['modelo'] ?? ''));
-            $filas .= sprintf(
-                '<tr nobr="true"><td width="5%%" align="center">%d</td><td width="13%%">%s</td><td width="17%%">%s</td><td width="20%%">%s</td>'
-                . '<td width="16%%">%s</td><td width="16%%">%s</td><td width="13%%">%s</td></tr>',
-                $i + 1,
-                $e($a['tipo_activo'] ?? $a['itemtype']),
-                $e($a['nombre']),
-                $e($modelo),
-                $e($a['serial']),
-                $e($a['otherserial']),
-                $e($a['estado_fisico'])
-            );
+            $activos_html .= '<table border="0.5" cellpadding="3" style="font-size:8.5pt;" nobr="true"><tr>'
+                . $celda(0, (string) ($i + 1), ' align="center"')
+                . $celda(1, $e($a['tipo_activo'] ?? $a['itemtype']))
+                . $celda(2, $e($a['nombre']))
+                . $celda(3, $e($modelo))
+                . $celda(4, $e($a['serial']))
+                . $celda(5, $e($a['otherserial']))
+                . $celda(6, $e($a['estado_fisico']))
+                . '</tr></table>';
             $det = (array) ActaBuilder::detalle($a['detalle'] ?? []);
             if ($det !== []) {
-                $filas .= '<tr nobr="true"><td width="5%"></td><td width="95%">'
-                    . self::bloquesDetalle($det, $principal) . '</td></tr>';
+                $activos_html .= self::bloquesDetalle($det, $principal);
             }
         }
 
@@ -127,21 +129,14 @@ HTML;
 {$s1}
 {$personas}
 {$s2}
-<table border="0.5" cellpadding="3" style="font-size:8.5pt;">
-  <thead><tr {$th}>
-    <th width="5%" align="center">#</th><th width="13%">Tipo</th><th width="17%">Nombre</th>
-    <th width="20%">Fabricante / modelo</th><th width="16%">N.º de serie</th>
-    <th width="16%">N.º inventario</th><th width="13%">Estado</th>
-  </tr></thead>
-  <tbody>{$filas}</tbody>
-</table>
+{$activos_html}
 {$acc}
 {$obs}
 {$s3}
 <p style="font-size:8.5pt;">{$e(self::DECLARACIONES[$d['tipo']])}</p>
 {$resp}
 <p></p>
-<table cellpadding="1" style="font-size:8.5pt;" nobr="true"><tr>
+<table cellpadding="1" style="font-size:8.5pt;"><tr>
   <td width="45%" align="center">{$firma_de('entrega')}</td>
   <td width="10%"></td>
   <td width="45%" align="center">{$firma_de('recibe')}</td>
@@ -150,8 +145,9 @@ HTML;
         $pdf->writeHTML($html, true, false, true, false, '');
 
         // Bloque de integridad con QR
-        $pdf->Ln(6);
-        if ($pdf->GetY() > $pdf->getPageHeight() - 60) {
+        // Solo pasa a otra hoja si el recuadro (34 mm) no cabe antes del margen inferior
+        $pdf->Ln(4);
+        if ($pdf->GetY() + 36 > $pdf->getPageHeight() - $pdf->getBreakMargin()) {
             $pdf->AddPage();
         }
         $y = $pdf->GetY();
@@ -307,10 +303,11 @@ HTML;
                 $alto  = $ancho * $dim[1] / max(1, $dim[0]);
             }
             $pct = (int) ceil(($ancho + 4) / 179.9 * 100);
+            // Imagen en línea (@ + base64): TCPDF 7 (GLPI 12) solo lee archivos de carpetas permitidas
             $celda_logo = sprintf(
-                '<td width="%d%%"><img src="%s" width="%smm" height="%smm"/></td>',
+                '<td width="%d%%"><img src="@%s" width="%smm" height="%smm"/></td>',
                 $pct,
-                $e($logo),
+                base64_encode((string) file_get_contents($logo)),
                 number_format($ancho, 1, '.', ''),
                 number_format($alto, 1, '.', '')
             );
@@ -331,7 +328,7 @@ HTML;
     public static function bloquesDetalle(array $det, string $principal): string
     {
         $e = fn ($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
-        $ancho = number_format(100 / self::BLOQUES_POR_FILA, 2, '.', '');
+        $ancho = number_format(95 / self::BLOQUES_POR_FILA, 2, '.', '');
         $celdas = [];
         foreach ($det as $clave => $valor) {
             $celdas[] = '<td width="' . $ancho . '%" style="border:0.3px solid #CCCCCC;">'
@@ -343,7 +340,8 @@ HTML;
         }
         $filas = '';
         foreach (array_chunk($celdas, self::BLOQUES_POR_FILA) as $fila) {
-            $filas .= '<tr nobr="true">' . implode('', $fila) . '</tr>';
+            // Primera columna vacía: sangría bajo la columna «#» de la tabla de activos
+            $filas .= '<tr nobr="true"><td width="5%"></td>' . implode('', $fila) . '</tr>';
         }
         return '<table cellpadding="2.5" cellspacing="1.5">' . $filas . '</table>';
     }

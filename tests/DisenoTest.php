@@ -80,9 +80,11 @@ final class DisenoTest extends TestCase
             'pantalla'   => '14"',
             'tipo_equipo' => 'Portátil',
         ], '#123456');
-        // 4 datos en filas de 3: dos filas, la segunda completada con celdas vacías
+        // 4 datos en filas de 3: dos filas (cada una con la columna de sangría), la segunda completada con celdas vacías
         $this->assertSame(2, substr_count($html, '<tr'));
-        $this->assertSame(6, substr_count($html, '<td'));
+        $this->assertSame(8, substr_count($html, '<td'));
+        // Tabla propia, sin anidar (TCPDF 7 no respeta el ancho de tablas anidadas)
+        $this->assertSame(1, substr_count($html, '<table'));
         $this->assertStringContainsString('Memoria RAM', $html);
         $this->assertStringContainsString('Intel &lt;i3&gt;', $html);
         $this->assertStringContainsString('color:#123456', $html);
