@@ -9,8 +9,12 @@
  * acta y del PDF) y qué texto aceptó (versión, texto completo y su huella). Con eso se emite una
  * constancia en PDF, al estilo del «registro de auditoría» de los servicios de firma comerciales.
  *
- * Quién firma: el usuario de la ficha, es decir, quien recibe en entregas y traslados, y quien
- * devuelve en devoluciones. El técnico que genera el acta ya queda identificado en ella.
+ * Quién firma (v1.2.0), en este orden:
+ *  1. el usuario de la ficha: quien recibe en entregas y traslados, y quien devuelve en devoluciones;
+ *  2. la contraparte: quien entrega en entregas y traslados, y quien recibe (TI) en devoluciones.
+ * Cuando el usuario firma, se avisa a la contraparte para que haga el mismo proceso (enlace o QR).
+ * El acta queda «firmada» solo con las dos firmas; cualquiera de los dos puede rechazarla con motivo.
+ * Si la contraparte no existe o es la misma persona, basta la firma del usuario.
  *
  * @copyright 2026 Ramiro Alfonso España Tejada
  * @license   GPL-3.0-or-later
@@ -28,16 +32,71 @@ final class Firma
     public const ACEPTADA  = 'aceptada';
     public const RECHAZADA = 'rechazada';
 
+    /** Quién firma: primero el usuario y después la contraparte. */
+    public const ROL_USUARIO     = 'usuario';
+    public const ROL_CONTRAPARTE = 'contraparte';
+
     /** Cómo llegó el usuario a la página de firma. */
     public const CANAL_ENLACE = 'enlace';
     public const CANAL_QR     = 'qr';
 
-    /** Usuario que debe firmar el acta. */
+    /** Primer firmante: el usuario del acta. */
     public static function firmanteId(array $fields): int
     {
         return ($fields['tipo'] ?? '') === ActaBuilder::TIPO_DEVOLUCION
             ? (int) ($fields['users_id_entrega'] ?? 0)
             : (int) ($fields['users_id_recibe'] ?? 0);
+    }
+
+    /** Segundo firmante: la otra parte del acta (0 si no hay o es la misma persona). */
+    public static function contraparteId(array $fields): int
+    {
+        $id = ($fields['tipo'] ?? '') === ActaBuilder::TIPO_DEVOLUCION
+            ? (int) ($fields['users_id_recibe'] ?? 0)
+            : (int) ($fields['users_id_entrega'] ?? 0);
+        return $id > 0 && $id !== self::firmanteId($fields) ? $id : 0;
+    }
+
+    public static function idDeRol(array $fields, string $rol): int
+    {
+        return $rol === self::ROL_CONTRAPARTE ? self::contraparteId($fields) : self::firmanteId($fields);
+    }
+
+    /** Roles que deben firmar el acta, en orden. */
+    public static function rolesRequeridos(array $fields): array
+    {
+        return self::contraparteId($fields) > 0 ? [self::ROL_USUARIO, self::ROL_CONTRAPARTE] : [self::ROL_USUARIO];
+    }
+
+    /**
+     * Rol al que le toca firmar ahora, o null si nadie (acta no pendiente, rechazada o completa).
+     *
+     * @param array<string, array> $firmas firmas registradas por rol (ver firmas())
+     */
+    public static function rolPendiente(array $fields, array $firmas): ?string
+    {
+        // Literal de Acta::ESTADO_GENERADA, para que la regla se pueda probar sin GLPI
+        if (($fields['estado'] ?? '') !== 'generada') {
+            return null;
+        }
+        foreach ($firmas as $f) {
+            if (($f['decision'] ?? '') === self::RECHAZADA) {
+                return null;
+            }
+        }
+        foreach (self::rolesRequeridos($fields) as $rol) {
+            if (!isset($firmas[$rol])) {
+                return $rol;
+            }
+        }
+        return null;
+    }
+
+    /** Usuario al que le toca firmar ahora (0 si nadie). */
+    public static function firmantePendienteId(array $fields): int
+    {
+        $rol = self::rolPendiente($fields, self::firmas((int) ($fields['id'] ?? 0)));
+        return $rol === null ? 0 : self::idDeRol($fields, $rol);
     }
 
     public static function urlFirma(int $actas_id): string
@@ -47,34 +106,103 @@ final class Firma
         return rtrim((string) $CFG_GLPI['url_base'], '/') . '/plugins/actasentrega/front/firmar.php?id=' . $actas_id;
     }
 
-    /** Decisión registrada para el acta (aceptada o rechazada), o null si aún no hay. */
-    public static function deActa(int $actas_id): ?array
+    /**
+     * Firmas registradas del acta, por rol.
+     *
+     * @return array<string, array>
+     */
+    public static function firmas(int $actas_id): array
     {
         /** @var \DBmysql $DB */
         global $DB;
-        if (!$DB->tableExists(self::TABLA)) {
+        if ($actas_id <= 0 || !$DB->tableExists(self::TABLA)) {
+            return [];
+        }
+        $r = [];
+        foreach ($DB->request(['FROM' => self::TABLA, 'WHERE' => ['plugin_actasentrega_actas_id' => $actas_id], 'ORDER' => 'id ASC']) as $f) {
+            $r[(string) ($f['rol'] ?? self::ROL_USUARIO)] = $f;
+        }
+        return $r;
+    }
+
+    /**
+     * Firma de un rol; sin rol, la decisión que define el acta: el rechazo si lo hubo, si no la del usuario.
+     */
+    public static function deActa(int $actas_id, ?string $rol = null): ?array
+    {
+        $firmas = self::firmas($actas_id);
+        if ($rol !== null) {
+            return $firmas[$rol] ?? null;
+        }
+        foreach ($firmas as $f) {
+            if ($f['decision'] === self::RECHAZADA) {
+                return $f;
+            }
+        }
+        return $firmas[self::ROL_USUARIO] ?? null;
+    }
+
+    /**
+     * Estado de cada firma requerida, en orden, para las vistas (ficha, página de firma, «Mis actas»).
+     *
+     * @return array<int, array{rol: string, parte: string, users_id: int, nombre: string, firma: ?array,
+     *   integra: ?bool, metodo: string, turno: bool, constancia_url: string}>
+     */
+    public static function resumen(array $fields): array
+    {
+        /** @var array $CFG_GLPI */
+        global $CFG_GLPI;
+        $id      = (int) ($fields['id'] ?? 0);
+        $firmas  = self::firmas($id);
+        $turno   = self::rolPendiente($fields, $firmas);
+        $dev     = ($fields['tipo'] ?? '') === ActaBuilder::TIPO_DEVOLUCION;
+        $r = [];
+        foreach (self::rolesRequeridos($fields) as $rol) {
+            $f = $firmas[$rol] ?? null;
+            $users_id = $f ? (int) $f['users_id'] : self::idDeRol($fields, $rol);
+            $r[] = [
+                'rol'      => $rol,
+                'parte'    => ($rol === self::ROL_USUARIO) === $dev ? __('Entrega', 'actasentrega') : __('Recibe', 'actasentrega'),
+                'users_id' => $users_id,
+                'nombre'   => Acta::nombreUsuario($users_id),
+                'firma'    => $f,
+                'integra'  => $f ? self::evidenciaIntegra($f) : null,
+                'metodo'   => $f ? (string) (json_decode((string) $f['evidencia'], true)['metodo_autenticacion'] ?? '') : '',
+                'turno'    => $turno === $rol,
+                'constancia_url' => $f && (int) ($f['documents_id'] ?? 0) > 0
+                    ? $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/descargar.php?id=' . $id . '&constancia=1&rol=' . $rol : '',
+            ];
+        }
+        return $r;
+    }
+
+    /** Rol con que el usuario de la sesión puede firmar o rechazar esta acta ahora, o null. */
+    public static function rolDeSesion(Acta $acta): ?string
+    {
+        if ($acta->isNewItem()) {
             return null;
         }
-        $fila = $DB->request(['FROM' => self::TABLA, 'WHERE' => ['plugin_actasentrega_actas_id' => $actas_id], 'LIMIT' => 1])->current();
-        return $fila ?: null;
+        $rol = self::rolPendiente($acta->fields, self::firmas($acta->getID()));
+        return $rol !== null && (int) Session::getLoginUserID() === self::idDeRol($acta->fields, $rol) ? $rol : null;
     }
 
     /** ¿Puede el usuario de la sesión firmar o rechazar esta acta ahora? */
     public static function puedeFirmar(Acta $acta): bool
     {
-        return !$acta->isNewItem()
-            && $acta->fields['estado'] === Acta::ESTADO_GENERADA
-            && (int) Session::getLoginUserID() === self::firmanteId($acta->fields)
-            && self::deActa($acta->getID()) === null;
+        return self::rolDeSesion($acta) !== null;
     }
 
-    /** Texto legal que corresponde a esta acta. */
-    public static function textoLegal(Acta $acta): array
+    /** Texto legal que corresponde a esta acta y a quien firma. */
+    public static function textoLegal(Acta $acta, string $rol = self::ROL_USUARIO): array
     {
-        $anterior = '';
-        if ($acta->fields['tipo'] === ActaBuilder::TIPO_TRASLADO) {
-            $anterior = (string) (Acta::personasFirmadas($acta->fields)['entrega']['nombre'] ?? '');
+        $p = Acta::personasFirmadas($acta->fields);
+        $otra = $acta->fields['tipo'] === ActaBuilder::TIPO_DEVOLUCION
+            ? (string) ($p['entrega']['nombre'] ?? '')
+            : (string) ($p['recibe']['nombre'] ?? '');
+        if ($rol === self::ROL_CONTRAPARTE) {
+            return TextoLegal::paraContraparte((string) $acta->fields['tipo'], $otra);
         }
+        $anterior = $acta->fields['tipo'] === ActaBuilder::TIPO_TRASLADO ? (string) ($p['entrega']['nombre'] ?? '') : '';
         return TextoLegal::para((string) $acta->fields['tipo'], $anterior);
     }
 
@@ -123,7 +251,8 @@ final class Firma
         /** @var \DBmysql $DB */
         global $DB;
 
-        if (!self::puedeFirmar($acta)) {
+        $rol = self::rolDeSesion($acta);
+        if ($rol === null) {
             return __('Esta acta ya no está pendiente de su firma.', 'actasentrega');
         }
         if (!hash_equals((string) $acta->fields['huella_sha256'], strtolower(trim($huella_vista)))) {
@@ -139,15 +268,16 @@ final class Firma
 
         $user = new User();
         $user->getFromDB((int) Session::getLoginUserID());
-        $texto = TextoLegal::textoPlano(self::textoLegal($acta));
+        $texto = TextoLegal::textoPlano(self::textoLegal($acta, $rol));
 
-        $evidencia = self::evidencia($acta, $user, $decision, $texto, $motivo, $dibujo, $canal);
+        $evidencia = self::evidencia($acta, $user, $decision, $texto, $motivo, $dibujo, $canal, $rol);
         $sello     = hash('sha256', self::json($evidencia));
 
         $DB->beginTransaction();
         try {
             $DB->insert(self::TABLA, [
                 'plugin_actasentrega_actas_id' => $acta->getID(),
+                'rol'                  => $rol,
                 'decision'             => $decision,
                 'users_id'             => $user->getID(),
                 'fecha'                => $evidencia['fecha_local'],
@@ -167,16 +297,24 @@ final class Firma
                 'firma_imagen'         => $dibujo['imagen'] ?? null,
                 'firma_trazo'          => $dibujo['trazo'] ?? null,
             ]);
-            $ok = $acta->update([
-                'id'             => $acta->getID(),
-                'estado'         => $decision === self::ACEPTADA ? Acta::ESTADO_FIRMADA : Acta::ESTADO_RECHAZADA,
-                '_desde_firma'   => true,
-                '_detalle_firma' => $decision === self::ACEPTADA
-                    ? sprintf('firma electrónica%s · IP %s · sello %s', $canal === self::CANAL_QR ? ' (QR en el teléfono)' : '', $evidencia['ip'], substr($sello, 0, 16))
-                    : 'rechazada por el usuario: ' . $motivo,
-            ]);
-            if (!$ok) {
-                throw new \RuntimeException('No se pudo cambiar el estado del acta.');
+            $quien   = $rol === self::ROL_CONTRAPARTE ? 'la contraparte' : 'el usuario';
+            $detalle = $decision === self::ACEPTADA
+                ? sprintf('firma electrónica de %s (%s)%s · IP %s · sello %s', $quien, $user->getFriendlyName(), $canal === self::CANAL_QR ? ' (QR en el teléfono)' : '', $evidencia['ip'], substr($sello, 0, 16))
+                : sprintf('rechazada por %s (%s): %s', $quien, $user->getFriendlyName(), $motivo);
+            $falta = $decision === self::ACEPTADA ? self::rolPendiente($acta->fields, self::firmas($acta->getID())) : null;
+            if ($falta !== null) {
+                // Firma parcial: el acta sigue pendiente, ahora de la contraparte
+                Acta::registrarEvento($acta->getID(), 'firma_parcial', $detalle);
+            } else {
+                $ok = $acta->update([
+                    'id'             => $acta->getID(),
+                    'estado'         => $decision === self::ACEPTADA ? Acta::ESTADO_FIRMADA : Acta::ESTADO_RECHAZADA,
+                    '_desde_firma'   => true,
+                    '_detalle_firma' => $detalle,
+                ]);
+                if (!$ok) {
+                    throw new \RuntimeException('No se pudo cambiar el estado del acta.');
+                }
             }
             $DB->commit();
         } catch (Throwable $e) {
@@ -189,22 +327,30 @@ final class Firma
         // Constancia en PDF (solo para firmas). Si falla, la firma ya es válida: queda en la bitácora.
         if ($decision === self::ACEPTADA) {
             try {
-                $pdf = ConstanciaRenderer::render($acta, self::deActa($acta->getID()));
+                $pdf = ConstanciaRenderer::render($acta, self::deActa($acta->getID(), $rol));
+                $sufijo = $rol === self::ROL_CONTRAPARTE ? '-constancia-firma-2' : '-constancia-firma';
                 $documents_id = Acta::guardarPdf(
                     $pdf,
-                    $acta->fields['numero'] . '-constancia-firma.pdf',
-                    sprintf(__('Constancia de firma %s', 'actasentrega'), $acta->fields['numero']),
+                    $acta->fields['numero'] . $sufijo . '.pdf',
+                    sprintf(__('Constancia de firma %s', 'actasentrega'), $acta->fields['numero'] . ' · ' . $user->getFriendlyName()),
                     (int) $acta->fields['entities_id'],
                     'Sello de evidencia SHA-256: ' . $sello
                 );
                 Acta::vincularDocumento($documents_id, [[Acta::class, $acta->getID()], [User::class, $user->getID()]]);
-                $DB->update(self::TABLA, ['documents_id' => $documents_id], ['plugin_actasentrega_actas_id' => $acta->getID()]);
+                $DB->update(self::TABLA, ['documents_id' => $documents_id], ['plugin_actasentrega_actas_id' => $acta->getID(), 'rol' => $rol]);
             } catch (Throwable $e) {
                 Acta::registrarEvento($acta->getID(), 'error', 'constancia de firma: ' . $e->getMessage());
             }
         }
 
-        Notificaciones::avisar($acta, $decision === self::ACEPTADA ? NotificationTargetActa::EV_FIRMADA : NotificationTargetActa::EV_RECHAZADA);
+        if ($decision === self::RECHAZADA) {
+            Notificaciones::avisar($acta, NotificationTargetActa::EV_RECHAZADA);
+        } elseif ($acta->fields['estado'] === Acta::ESTADO_FIRMADA) {
+            Notificaciones::avisar($acta, NotificationTargetActa::EV_FIRMADA);
+        } else {
+            // Falta la contraparte: se le envía el enlace para que firme
+            Notificaciones::avisarPorFirmar($acta, false);
+        }
         return true;
     }
 
@@ -216,11 +362,13 @@ final class Firma
         string $texto,
         string $motivo,
         ?array $dibujo = null,
-        string $canal = self::CANAL_ENLACE
+        string $canal = self::CANAL_ENLACE,
+        string $rol = self::ROL_USUARIO
     ): array {
         $ahora = new \DateTimeImmutable('now');
         $ev = [
             'acta'                 => (string) $acta->fields['numero'],
+            'rol'                  => $rol,
             'decision'             => $decision,
             'usuario_id'           => $user->getID(),
             'usuario_login'        => (string) ($user->fields['name'] ?? ''),
@@ -261,6 +409,7 @@ final class Firma
             && ($ev['ip'] ?? '') === $firma['ip']
             && ($ev['decision'] ?? '') === $firma['decision']
             && (int) ($ev['usuario_id'] ?? 0) === (int) $firma['users_id']
+            && ($ev['rol'] ?? self::ROL_USUARIO) === (string) ($firma['rol'] ?? self::ROL_USUARIO)
             && self::dibujoIntegro($ev, $firma);
     }
 

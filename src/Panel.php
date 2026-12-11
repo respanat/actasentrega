@@ -188,7 +188,7 @@ final class Panel
             $ind['pendientes_lista'][] = [
                 'id'     => $p['id'],
                 'numero' => $p['numero'],
-                'recibe' => Acta::nombreUsuario(Firma::firmanteId($p)),
+                'recibe' => Acta::nombreUsuario(Firma::firmantePendienteId($p) ?: Firma::firmanteId($p)),
                 'dias'   => self::diasDesde((string) $p['fecha_generacion']),
             ];
         }

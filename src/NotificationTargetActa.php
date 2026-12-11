@@ -31,13 +31,13 @@ class NotificationTargetActa extends NotificationTarget
             self::EV_POR_FIRMAR   => __('Acta pendiente de firma (enlace al usuario)', 'actasentrega'),
             self::EV_RECORDATORIO => __('Recordatorio de acta pendiente de firma', 'actasentrega'),
             self::EV_FIRMADA      => __('Acta firmada electrónicamente', 'actasentrega'),
-            self::EV_RECHAZADA    => __('Acta rechazada por el usuario', 'actasentrega'),
+            self::EV_RECHAZADA    => __('Acta rechazada por un firmante', 'actasentrega'),
         ];
     }
 
     public function addAdditionalTargets($event = '')
     {
-        $this->addTarget(self::FIRMANTE, __('Usuario que firma el acta', 'actasentrega'));
+        $this->addTarget(self::FIRMANTE, __('Persona que firma el acta (a quien le toca; con el acta firmada, las dos)', 'actasentrega'));
         $this->addTarget(self::TECNICO, __('Técnico que generó el acta', 'actasentrega'));
     }
 
@@ -46,12 +46,36 @@ class NotificationTargetActa extends NotificationTarget
         if ((int) $data['type'] !== Notification::USER_TYPE || !$this->obj instanceof Acta) {
             return;
         }
-        $users_id = match ((int) $data['items_id']) {
-            self::FIRMANTE => Firma::firmanteId($this->obj->fields),
-            self::TECNICO  => (int) $this->obj->fields['users_id_tecnico'],
-            default        => 0,
+        $ids = match ((int) $data['items_id']) {
+            self::FIRMANTE => self::firmantes($this->obj->fields),
+            self::TECNICO  => [(int) $this->obj->fields['users_id_tecnico']],
+            default        => [],
         };
-        $this->agregarUsuario($users_id);
+        foreach ($ids as $users_id) {
+            $this->agregarUsuario($users_id);
+        }
+    }
+
+    /**
+     * Destinatarios «Persona que firma»: a quien le toca firmar si el acta está pendiente;
+     * si ya está firmada, las dos personas que firmaron; si fue rechazada, quien la rechazó.
+     *
+     * @return int[]
+     */
+    public static function firmantes(array $f): array
+    {
+        $firmas = Firma::firmas((int) $f['id']);
+        foreach ($firmas as $firma) {
+            if ($firma['decision'] === Firma::RECHAZADA) {
+                return [(int) $firma['users_id']];
+            }
+        }
+        $pendiente = Firma::rolPendiente($f, $firmas);
+        if ($pendiente !== null) {
+            return [Firma::idDeRol($f, $pendiente)];
+        }
+        $ids = array_map(fn ($x) => (int) $x['users_id'], array_values($firmas));
+        return $ids !== [] ? $ids : [Firma::firmanteId($f)];
     }
 
     /**
@@ -88,7 +112,8 @@ class NotificationTargetActa extends NotificationTarget
         $this->data['##acta.tipo_minuscula##'] = mb_strtolower((string) ($tipos[$f['tipo']] ?? $f['tipo']));
         $this->data['##acta.fecha##']         = \Html::convDateTime((string) $f['fecha_generacion']);
         $this->data['##acta.estado##']        = (string) (Acta::getEstados()[$f['estado']] ?? $f['estado']);
-        $this->data['##acta.firmante##']      = Acta::nombreUsuario(Firma::firmanteId($f));
+        // Según el momento: a quien le toca firmar, quien rechazó, o las dos personas que firmaron
+        $this->data['##acta.firmante##']      = implode(' y ', array_map(fn ($id) => Acta::nombreUsuario($id), self::firmantes($f)));
         $this->data['##acta.tecnico##']       = Acta::nombreUsuario((int) $f['users_id_tecnico']);
         $this->data['##acta.entrega##']       = Acta::nombreUsuario((int) $f['users_id_entrega']);
         $this->data['##acta.recibe##']        = Acta::nombreUsuario((int) $f['users_id_recibe']);
@@ -99,7 +124,9 @@ class NotificationTargetActa extends NotificationTarget
         $this->data['##acta.dias##']          = (string) max(0, (int) floor((time() - strtotime((string) $f['fecha_generacion'])) / 86400));
 
         $firma = Firma::deActa((int) $f['id']);
-        $this->data['##acta.fecha_firma##']    = $firma ? \Html::convDateTime($firma['fecha']) : '';
+        $fechas = array_map(fn ($x) => (string) $x['fecha'], Firma::firmas((int) $f['id']));
+        $ultima = $firma && $firma['decision'] === Firma::RECHAZADA ? (string) $firma['fecha'] : ($fechas !== [] ? max($fechas) : '');
+        $this->data['##acta.fecha_firma##']    = $ultima !== '' ? \Html::convDateTime($ultima) : '';
         $this->data['##acta.motivo_rechazo##'] = $firma && $firma['decision'] === Firma::RECHAZADA ? (string) $firma['motivo'] : '';
 
         $this->data['activos'] = [];
@@ -130,7 +157,7 @@ class NotificationTargetActa extends NotificationTarget
             'acta.tipo_minuscula'   => __('Tipo (minúscula)', 'actasentrega'),
             'acta.fecha'            => __('Fecha', 'actasentrega'),
             'acta.estado'           => __('Estado', 'actasentrega'),
-            'acta.firmante'         => __('Usuario que firma', 'actasentrega'),
+            'acta.firmante'         => __('Persona que firma (a quien le toca, quien rechazó o quienes firmaron)', 'actasentrega'),
             'acta.tecnico'          => __('Técnico que generó', 'actasentrega'),
             'acta.entrega'          => __('Entrega', 'actasentrega'),
             'acta.recibe'           => __('Recibe', 'actasentrega'),

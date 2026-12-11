@@ -34,7 +34,8 @@ final class Notificaciones
     public static function avisarPorFirmar(Acta $acta, bool $mensajes = true): bool
     {
         $firmante = new User();
-        if (!$firmante->getFromDB(Firma::firmanteId($acta->fields))) {
+        $pendiente = Firma::firmantePendienteId($acta->fields);
+        if ($pendiente <= 0 || !$firmante->getFromDB($pendiente)) {
             return false;
         }
         $correo = (string) $firmante->getDefaultEmail();
@@ -126,7 +127,15 @@ final class Notificaciones
                 'WHERE'  => ['plugin_actasentrega_actas_id' => $fila['id'], 'accion' => ['aviso_firma', 'recordatorio']],
                 'ORDER'  => 'id DESC',
             ]), false);
-            $recordatorios = count(array_filter($avisos, fn ($a) => $a['accion'] === 'recordatorio'));
+            // Se cuentan los recordatorios desde el último aviso: con la firma parcial, la contraparte
+            // recibe su propio aviso y vuelve a empezar la cuenta.
+            $recordatorios = 0;
+            foreach ($avisos as $a) {
+                if ($a['accion'] === 'aviso_firma') {
+                    break;
+                }
+                $recordatorios++;
+            }
             $ultimo        = $avisos[0]['date_creation'] ?? $fila['fecha_generacion'];
             if ($recordatorios >= self::MAX_RECORDATORIOS || $ultimo > $limite) {
                 continue;
@@ -135,7 +144,7 @@ final class Notificaciones
             $firmante = new User();
             if (
                 !$acta->getFromDB((int) $fila['id'])
-                || !$firmante->getFromDB(Firma::firmanteId($acta->fields))
+                || !$firmante->getFromDB(Firma::firmantePendienteId($acta->fields))
                 || (string) $firmante->getDefaultEmail() === ''
             ) {
                 continue;

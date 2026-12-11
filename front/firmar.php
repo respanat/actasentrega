@@ -63,7 +63,16 @@ foreach ($items as &$it) {
 }
 unset($it);
 
-$firma = Firma::deActa($id);
+// Firma propia del usuario de la sesión (si ya firmó o rechazó) y el rol con que le toca firmar
+$yo    = (int) Session::getLoginUserID();
+$firma = null;
+foreach (Firma::firmas($id) as $f) {
+    if ((int) $f['users_id'] === $yo) {
+        $firma = $f;
+    }
+}
+$rol_sesion = Firma::rolDeSesion($acta);
+$pendiente  = Firma::firmantePendienteId($acta->fields);
 $titulo = sprintf(__('Acta %s', 'actasentrega'), $acta->fields['numero']);
 $helpdesk = Session::getCurrentInterface() === 'helpdesk';
 $helpdesk ? Html::helpHeader($titulo) : Html::header($titulo, '', 'tools', Acta::class);
@@ -76,18 +85,19 @@ TemplateRenderer::getInstance()->display('@actasentrega/firmar.html.twig', [
     'estados'       => Acta::getEstados(),
     'personas'      => Acta::personasFirmadas($acta->fields),
     'tecnico'       => Acta::nombreUsuario((int) $acta->fields['users_id_tecnico']),
-    'firmante'      => Acta::nombreUsuario(Firma::firmanteId($acta->fields)),
-    'es_firmante'   => (int) Session::getLoginUserID() === Firma::firmanteId($acta->fields),
-    'puede_firmar'  => Firma::puedeFirmar($acta),
+    'firmante'      => Acta::nombreUsuario($pendiente ?: Firma::firmanteId($acta->fields)),
+    'es_firmante'   => in_array($yo, [Firma::firmanteId($acta->fields), Firma::contraparteId($acta->fields)], true),
+    'puede_firmar'  => $rol_sesion !== null,
+    'firmas'        => Firma::resumen($acta->fields),
     'integridad'    => $acta->verificarIntegridad(),
-    'texto'         => Firma::textoLegal($acta),
+    'texto'         => Firma::textoLegal($acta, $rol_sesion ?? Firma::ROL_USUARIO),
     'texto_version' => TextoLegal::VERSION,
     'canal'         => $canal,
     'firma'         => $firma,
     'form_url'      => $url,
     'pdf_url'       => $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/descargar.php?vista=1&id=' . $id,
     'constancia_url' => $firma && (int) ($firma['documents_id'] ?? 0) > 0
-        ? $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/descargar.php?constancia=1&id=' . $id : '',
+        ? $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/descargar.php?constancia=1&id=' . $id . '&rol=' . ($firma['rol'] ?? Firma::ROL_USUARIO) : '',
     'mis_actas_url' => $CFG_GLPI['root_doc'] . '/plugins/actasentrega/front/mis_actas.php',
 ]);
 

@@ -26,6 +26,7 @@ Proyecto de grado — Programa de Ingeniería de Software, Universidad de Cartag
 | **Firma electrónica sin papel**: el usuario recibe un correo con el enlace, ve el acta, pulsa «Firmar», lee las implicaciones legales y laborales y confirma; o pulsa «No estoy de acuerdo» e indica el motivo | `front/firmar.php` (enlace del correo y «Mis actas») |
 | **Evidencia sellada** de cada firma (cuenta autenticada, fecha, IP, navegador, método de autenticación, huella del acta y texto aceptado) y **constancia de firma en PDF** | Ficha del acta, «Mis actas» y Gestión › Documentos |
 | **Firma presencial por QR**: el usuario escanea el código de la ficha del acta con su teléfono; la ventana de firma se abre sola a pantalla completa y la ficha del técnico se actualiza al firmar | Ficha del acta › Firma del usuario |
+| **Doble firma**: primero firma el usuario y después la otra parte (quien entrega, o TI en las devoluciones), que recibe el aviso por correo; el acta queda firmada con las dos firmas | Enlace del correo, QR de la ficha o «Mis actas» |
 | **Firma dibujada** con el dedo, lápiz o mouse: imagen y trazo quedan sellados en la evidencia y la firma aparece en la constancia | Ventana de firma |
 | **Diseño del acta configurable**: logo, color principal, color de los encabezados, nombre de la organización y texto del pie, con vista previa en PDF | Configuración › Complementos › Actas de entrega (engranaje) |
 | **Correos** con las notificaciones de GLPI: acta por firmar, recordatorio, firmada y rechazada (plantillas editables) | Configuración › Notificaciones |

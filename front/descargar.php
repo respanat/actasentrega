@@ -18,4 +18,4 @@ $acta = new Acta();
 if (!$acta->getFromDB((int) ($_GET['id'] ?? 0)) || !$acta->puedeVerPropia()) {
     throw new AccessDeniedHttpException();
 }
-$acta->enviarPdf(!empty($_GET['constancia']), !empty($_GET['vista']));
+$acta->enviarPdf(!empty($_GET['constancia']), !empty($_GET['vista']), (string) ($_GET['rol'] ?? ''));

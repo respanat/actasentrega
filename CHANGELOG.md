@@ -8,13 +8,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). E
 - **Firma presencial por QR** en la ficha del acta: el usuario lo escanea con su propio teléfono. La ficha consulta el estado (`front/estado.php`) y se recarga sola al firmar o rechazar.
 - **Firma dibujada** (dedo, lápiz o mouse): la imagen JPEG y el trazo (x, y, t) quedan sellados en la evidencia; la constancia muestra la firma y el canal (enlace o QR). Texto legal versión 2026-12-04.
 - En el teléfono, al abrir el enlace o el QR, la **ventana de firma se abre sola a pantalla completa** con la caja de firma; el PDF queda como enlace opcional.
+- **Doble firma**: después del usuario firma la otra parte (quien entrega en entregas y traslados; TI que recibe en devoluciones), con el mismo proceso por enlace o QR. Al firmar el usuario, la contraparte recibe el aviso por correo; el acta queda «firmada» solo con las dos firmas y cualquiera de los dos puede rechazarla con motivo. Cada firma tiene su evidencia sellada y su constancia. Texto legal versión 2026-12-11 con el texto de la segunda firma. Los recordatorios se cuentan de nuevo para la segunda persona.
 - **Diseño configurable** del acta y de la constancia (`front/config.php`, engranaje en Configuración › Complementos): logo PNG/JPG, color principal, color de los encabezados de tabla, nombre de la organización y texto del pie, con vista previa en PDF. Se guarda en la configuración de GLPI; el logo, en la carpeta de archivos del plugin. Solo afecta a los PDF que se generen después.
 
 ### Cambiado
 - Las especificaciones técnicas de cada activo se presentan en **bloques uniformes** (título y valor) en una cuadrícula de tres columnas, en lugar de un párrafo en la columna «Tipo».
 
 ### Base de datos
-- `glpi_plugin_actasentrega_firmas`: columnas `canal`, `firma_imagen` y `firma_trazo`.
+- `glpi_plugin_actasentrega_firmas`: columnas `canal`, `firma_imagen`, `firma_trazo` y `rol` (usuario o contraparte; las firmas anteriores quedan como usuario). La clave única pasa de `plugin_actasentrega_actas_id` a `acta_rol` (acta y rol).
 
 ## [1.1.0] — 2026-12-01
 

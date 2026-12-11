@@ -87,7 +87,7 @@ abstract class ActaBase extends CommonDBTM
         return [
             self::ESTADO_GENERADA => __('Generada', 'actasentrega'),
             self::ESTADO_FIRMADA  => __('Firmada', 'actasentrega'),
-            self::ESTADO_RECHAZADA => __('Rechazada por el usuario', 'actasentrega'),
+            self::ESTADO_RECHAZADA => __('Rechazada por un firmante', 'actasentrega'),
             self::ESTADO_ANULADA  => __('Anulada', 'actasentrega'),
         ];
     }
@@ -780,7 +780,8 @@ abstract class ActaBase extends CommonDBTM
         }
         unset($ev);
 
-        $firma = Firma::deActa($ID);
+        $firma  = Firma::deActa($ID);
+        $firmas = Firma::resumen($this->fields);
 
         TemplateRenderer::getInstance()->display('@actasentrega/acta_form.html.twig', [
             'acta'         => $this->fields,
@@ -795,15 +796,13 @@ abstract class ActaBase extends CommonDBTM
             'tecnico'      => self::nombreUsuario((int) $this->fields['users_id_tecnico']),
             'integridad'   => $this->verificarIntegridad(),
             'firma'        => $firma,
-            'firma_integra' => $firma ? Firma::evidenciaIntegra($firma) : null,
-            'firma_metodo' => $firma ? (json_decode((string) $firma['evidencia'], true)['metodo_autenticacion'] ?? '') : '',
-            'firmante'     => self::nombreUsuario(Firma::firmanteId($this->fields)),
+            'firmas'       => $firmas,
+            'num_firmas'   => count(array_filter($firmas, fn ($f) => $f['firma'] !== null)),
+            'firmante'     => self::nombreUsuario(Firma::firmantePendienteId($this->fields) ?: Firma::firmanteId($this->fields)),
             'url_firma'    => Firma::urlFirma($ID),
             'url_qr'       => Firma::urlFirma($ID) . '&origen=qr',
             'qr_svg'       => $this->fields['estado'] === self::ESTADO_GENERADA ? Qr::svg(Firma::urlFirma($ID) . '&origen=qr') : '',
             'estado_url'   => $GLOBALS['CFG_GLPI']['root_doc'] . '/plugins/actasentrega/front/estado.php?id=' . $ID,
-            'constancia_url' => $firma && (int) ($firma['documents_id'] ?? 0) > 0
-                ? $GLOBALS['CFG_GLPI']['root_doc'] . '/plugins/actasentrega/front/descargar.php?id=' . $ID . '&constancia=1' : '',
             'puede_editar' => self::canUpdate(),
             'transiciones' => self::TRANSICIONES[$this->fields['estado']] ?? [],
             'form_url'     => self::getFormURL(),
@@ -865,21 +864,30 @@ abstract class ActaBase extends CommonDBTM
                 'WHERE' => ['plugin_actasentrega_actas_id' => $a['id']],
             ]), false);
             $a['rol'] = (int) $a['users_id_recibe'] === $users_id ? 'recibe' : 'entrega';
-            $a['me_toca_firmar'] = $a['estado'] === self::ESTADO_GENERADA && Firma::firmanteId($a) === $users_id;
-            $a['firma'] = Firma::deActa((int) $a['id']);
+            $pendiente = Firma::firmantePendienteId($a);
+            $a['me_toca_firmar'] = $pendiente === $users_id;
+            $a['pendiente_de']   = $pendiente > 0 ? self::nombreUsuario($pendiente) : '';
+            // La firma propia del usuario (si firmó), para el botón «Firmada»
+            $a['firma'] = null;
+            foreach (Firma::firmas((int) $a['id']) as $f) {
+                if ((int) $f['users_id'] === $users_id) {
+                    $a['firma'] = $f;
+                }
+            }
         }
         unset($a);
         return $actas;
     }
 
     /** Envía el PDF del acta tras comprobar el acceso; registra la descarga en la bitácora. */
-    public function enviarPdf(bool $constancia = false, bool $vista_firma = false): void
+    public function enviarPdf(bool $constancia = false, bool $vista_firma = false, string $rol = Firma::ROL_USUARIO): void
     {
         $documents_id = (int) $this->fields['documents_id'];
         $nombre       = $this->fields['numero'];
         if ($constancia) {
-            $documents_id = (int) (Firma::deActa($this->getID())['documents_id'] ?? 0);
-            $nombre      .= '-constancia-firma';
+            $rol = $rol === Firma::ROL_CONTRAPARTE ? Firma::ROL_CONTRAPARTE : Firma::ROL_USUARIO;
+            $documents_id = (int) (Firma::deActa($this->getID(), $rol)['documents_id'] ?? 0);
+            $nombre      .= $rol === Firma::ROL_CONTRAPARTE ? '-constancia-firma-2' : '-constancia-firma';
         }
         $doc = new Document();
         if ($documents_id <= 0 || !$doc->getFromDB($documents_id)) {

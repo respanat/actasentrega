@@ -43,6 +43,7 @@ final class ConstanciaRenderer
             'Acta'                    => $numero . ' — ' . ($tipos[$acta->fields['tipo']] ?? $acta->fields['tipo']),
             'Generada el'             => (string) $acta->fields['fecha_generacion'],
             'Firmante'                => ($ev['usuario_nombre'] ?? '') . ' (' . ($ev['usuario_login'] ?? '') . ')',
+            'Firma como'              => self::parte((string) $acta->fields['tipo'], (string) ($firma['rol'] ?? Firma::ROL_USUARIO)),
             'Correo'                  => $ev['usuario_correo'] ?? '',
             'Fecha y hora de la firma' => ($ev['fecha_local'] ?? '') . '   ·   ' . ($ev['fecha_iso'] ?? ''),
             'Método de autenticación' => $ev['metodo_autenticacion'] ?? '',
@@ -139,5 +140,13 @@ HTML;
         );
 
         return $pdf->Output('', 'S');
+    }
+
+    /** Parte del acta que firma: «Recibe» o «Entrega», con el orden de la firma. */
+    public static function parte(string $tipo, string $rol): string
+    {
+        $usuario = $rol !== Firma::ROL_CONTRAPARTE;
+        $recibe  = $usuario !== ($tipo === ActaBuilder::TIPO_DEVOLUCION);
+        return ($recibe ? 'Recibe' : 'Entrega') . ($usuario ? ' (primera firma)' : ' (segunda firma)');
     }
 }

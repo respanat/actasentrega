@@ -30,10 +30,25 @@ if ($numero !== '') {
         }
         $valida = $integridad['valida'] && ($huella === '' || $coincide);
         $anulada = in_array($acta->fields['estado'], [Acta::ESTADO_ANULADA, Acta::ESTADO_RECHAZADA], true);
-        $firma   = Firma::deActa($acta->getID());
-        if ($firma && !Firma::evidenciaIntegra($firma)) {
-            $detalle[] = 'La evidencia de la firma electrónica fue alterada.';
-            $valida = false;
+        $firmas  = Firma::firmas($acta->getID());
+        foreach ($firmas as $f) {
+            if (!Firma::evidenciaIntegra($f)) {
+                $detalle[] = 'La evidencia de una firma electrónica fue alterada.';
+                $valida = false;
+                break;
+            }
+        }
+        // Solo fecha y sello de cada firma: sin nombres ni datos personales (Ley 1581 de 2012)
+        $datos_firmas = [];
+        $n = 0;
+        foreach ($firmas as $f) {
+            if ($f['decision'] === Firma::ACEPTADA) {
+                $n++;
+                $datos_firmas['Firma ' . $n] = 'Electrónica, ' . $f['fecha'] . ' · sello ' . substr((string) $f['evidencia_sha256'], 0, 12) . '…';
+            }
+        }
+        if ($acta->fields['estado'] === Acta::ESTADO_GENERADA && $n > 0) {
+            $datos_firmas['Firmas'] = sprintf('%d de %d', $n, count(Firma::rolesRequeridos($acta->fields)));
         }
         $resultado = [
             'clase'   => !$valida ? 'rojo' : ($anulada ? 'ambar' : 'verde'),
@@ -46,10 +61,7 @@ if ($numero !== '') {
                 'Fecha'   => $acta->fields['fecha_generacion'],
                 'Estado'  => Acta::getEstados()[$acta->fields['estado']] ?? $acta->fields['estado'],
                 'Activos' => countElementsInTable('glpi_plugin_actasentrega_actas_items', ['plugin_actasentrega_actas_id' => $acta->getID()]),
-            ] + ($firma && $firma['decision'] === Firma::ACEPTADA ? [
-                'Firma'   => 'Electrónica, ' . $firma['fecha'],
-                'Sello'   => substr((string) $firma['evidencia_sha256'], 0, 16) . '…',
-            ] : []),
+            ] + $datos_firmas,
         ];
         Acta::registrarEvento($acta->getID(), 'verificacion', $valida ? 'resultado: válida' : 'resultado: NO válida');
     }

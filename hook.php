@@ -97,12 +97,13 @@ function plugin_actasentrega_install(): bool
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC;");
     }
 
-    // Firmas electrónicas (v1.1.0): una decisión por acta (aceptada o rechazada) con su evidencia sellada.
+    // Firmas electrónicas (v1.1.0): una decisión por acta y rol (v1.2.0: usuario y contraparte) con su evidencia sellada.
     $table = 'glpi_plugin_actasentrega_firmas';
     if (!$DB->tableExists($table)) {
         $DB->doQuery("CREATE TABLE `$table` (
             `id` int {$sign} NOT NULL AUTO_INCREMENT,
             `plugin_actasentrega_actas_id` int {$sign} NOT NULL DEFAULT '0',
+            `rol` varchar(20) NOT NULL DEFAULT 'usuario',
             `decision` varchar(20) NOT NULL,
             `users_id` int {$sign} NOT NULL DEFAULT '0',
             `fecha` timestamp NULL DEFAULT NULL,
@@ -120,7 +121,7 @@ function plugin_actasentrega_install(): bool
             `evidencia_sha256` char(64) NOT NULL,
             `documents_id` int {$sign} NOT NULL DEFAULT '0',
             PRIMARY KEY (`id`),
-            UNIQUE KEY `plugin_actasentrega_actas_id` (`plugin_actasentrega_actas_id`),
+            UNIQUE KEY `acta_rol` (`plugin_actasentrega_actas_id`, `rol`),
             KEY `users_id` (`users_id`),
             KEY `documents_id` (`documents_id`),
             CONSTRAINT `chk_firmas_decision` CHECK (`decision` IN ('aceptada', 'rechazada'))
@@ -136,6 +137,28 @@ function plugin_actasentrega_install(): bool
         if (!$DB->fieldExists($table, $campo)) {
             $DB->doQuery("ALTER TABLE `$table` ADD `$campo` $definicion");
         }
+    }
+
+    // v1.2.0: doble firma. Cada acta admite una firma por rol (usuario y contraparte).
+    // Las firmas anteriores quedan como rol «usuario».
+    if (!$DB->fieldExists($table, 'rol')) {
+        $DB->doQuery("ALTER TABLE `$table` ADD `rol` varchar(20) NOT NULL DEFAULT 'usuario' AFTER `plugin_actasentrega_actas_id`");
+    }
+    $indices = [];
+    foreach (
+        $DB->request([
+            'SELECT' => ['INDEX_NAME'],
+            'FROM'   => 'information_schema.STATISTICS',
+            'WHERE'  => ['TABLE_SCHEMA' => $DB->dbdefault, 'TABLE_NAME' => $table],
+        ]) as $fila
+    ) {
+        $indices[$fila['INDEX_NAME']] = true;
+    }
+    if (!isset($indices['acta_rol'])) {
+        $DB->doQuery("ALTER TABLE `$table` ADD UNIQUE KEY `acta_rol` (`plugin_actasentrega_actas_id`, `rol`)");
+    }
+    if (isset($indices['plugin_actasentrega_actas_id'])) {
+        $DB->doQuery("ALTER TABLE `$table` DROP INDEX `plugin_actasentrega_actas_id`");
     }
 
     // Actualización desde 0.1.0: especificaciones técnicas por activo y accesorios del acta.

@@ -24,4 +24,6 @@ echo json_encode([
     'id'     => $acta->getID(),
     'estado' => $acta->fields['estado'],
     'fecha'  => $acta->fields['date_mod'] ?? null,
+    // Con la doble firma, la ficha también se recarga cuando firma la primera persona
+    'firmas' => count(\GlpiPlugin\Actasentrega\Firma::firmas($acta->getID())),
 ]);

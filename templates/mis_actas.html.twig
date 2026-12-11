@@ -23,7 +23,7 @@
               <div class="text-muted small">{{ tipos[a.tipo] ?? a.tipo }} · {{ a.fecha_generacion|date('d/m/Y') }}</div>
             </div>
             <span class="badge ms-auto {{ a.estado == 'anulada' ? 'bg-secondary-lt' : (a.estado == 'firmada' ? 'bg-green-lt' : (a.estado == 'rechazada' ? 'bg-yellow-lt' : 'bg-orange-lt')) }}">
-              {{ a.estado == 'generada' ? __('Pendiente de firma', 'actasentrega') : (estados[a.estado] ?? a.estado) }}
+              {{ a.estado == 'generada' ? (a.me_toca_firmar ? __('Pendiente de su firma', 'actasentrega') : __('Pendiente de firma', 'actasentrega')) : (estados[a.estado] ?? a.estado) }}
             </span>
           </div>
           <div class="card-body">
@@ -33,6 +33,9 @@
                 <li>{{ i.nombre }} <span class="text-muted small">· {{ i.fabricante }} {{ i.modelo }} · {{ i.serial }}</span></li>
               {% endfor %}
             </ul>
+            {% if a.estado == 'generada' and not a.me_toca_firmar and a.pendiente_de %}
+              <div class="small text-muted mt-2">{{ __('Falta la firma de', 'actasentrega') }} {{ a.pendiente_de }}.</div>
+            {% endif %}
             {% if a.estado == 'anulada' %}
               <div class="alert alert-secondary small mt-2 mb-0">{{ __('Esta acta fue anulada y no tiene validez.', 'actasentrega') }}</div>
             {% endif %}
