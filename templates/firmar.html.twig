@@ -55,9 +55,12 @@
         </div>
         <iframe src="{{ pdf_url }}#view=FitH" title="{{ acta.numero }}" class="d-none d-md-block" style="width:100%;height:78vh;border:0"></iframe>
         <div class="card-body d-md-none text-center">
-          <i class="ti ti-file-type-pdf" style="font-size: 3rem"></i>
-          <p class="mb-2">{{ __('En el teléfono, el documento se abre aparte. Revíselo completo antes de firmar.', 'actasentrega') }}</p>
-          <a class="btn btn-outline-primary w-100" href="{{ pdf_url }}" target="_blank"><i class="ti ti-eye me-1"></i>{{ __('Ver el acta completa (PDF)', 'actasentrega') }}</a>
+          {% if puede_firmar and integridad.valida %}
+            <button type="button" class="btn btn-primary btn-lg w-100 mb-2" data-bs-toggle="modal" data-bs-target="#actasentrega-modal-firma">
+              <i class="ti ti-signature me-1"></i>{{ __('Firmar', 'actasentrega') }}
+            </button>
+          {% endif %}
+          <a class="btn btn-outline-secondary w-100" href="{{ pdf_url }}" target="_blank"><i class="ti ti-file-type-pdf me-1"></i>{{ __('Descargar el acta (PDF)', 'actasentrega') }}</a>
         </div>
       </div>
     </div>
@@ -91,7 +94,7 @@
 
       {% if puede_firmar and integridad.valida %}
         <div class="d-grid gap-2">
-          <button type="button" class="btn btn-primary btn-lg" data-bs-toggle="modal" data-bs-target="#actasentrega-modal-firma">
+          <button type="button" class="btn btn-primary btn-lg d-none d-md-block" data-bs-toggle="modal" data-bs-target="#actasentrega-modal-firma">
             <i class="ti ti-signature me-1"></i>{{ __('Firmar', 'actasentrega') }}
           </button>
           <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#actasentrega-modal-rechazo">
@@ -126,9 +129,13 @@
         <div class="mb-3 p-3 bg-light rounded small">
           <b>{{ tipo }} {{ acta.numero }}</b> · {{ items|length }} {{ items|length == 1 ? __('activo', 'actasentrega') : __('activos', 'actasentrega') }} ·
           {{ __('Firma', 'actasentrega') }}: <b>{{ firmante }}</b>
+          <ul class="mb-0 mt-1 ps-3">
+            {% for i in items %}<li>{{ i.nombre }} · {{ __('Serie', 'actasentrega') }} {{ i.serial }}</li>{% endfor %}
+          </ul>
+          <a class="d-md-none" href="{{ pdf_url }}" target="_blank"><i class="ti ti-file-type-pdf me-1"></i>{{ __('Ver el acta completa (PDF)', 'actasentrega') }}</a>
         </div>
         <p class="fw-bold">{{ texto.intro }}</p>
-        <div id="actasentrega-texto-legal" class="border rounded p-3" style="max-height: 34vh; overflow-y: auto">
+        <div id="actasentrega-texto-legal" class="border rounded p-3 actasentrega-texto-legal">
           <ol class="mb-0 ps-3">
             {% for p in texto.puntos %}<li class="mb-2">{{ p }}</li>{% endfor %}
           </ol>
@@ -188,6 +195,13 @@
   </div>
 </div>
 
+<style>
+  .actasentrega-texto-legal { max-height: 34vh; overflow-y: auto; }
+  @media (max-width: 767.98px) {
+    /* Teléfono: texto legal más corto para que la caja de firma quede cerca */
+    .actasentrega-texto-legal { max-height: 24vh; }
+  }
+</style>
 <script>
 (function () {
   const caja = document.getElementById('actasentrega-texto-legal');
@@ -259,6 +273,15 @@
 
   const modal = document.getElementById('actasentrega-modal-firma');
   modal.addEventListener('shown.bs.modal', () => { preparar(); revisar(); });
+
+  // Teléfono (enlace o QR): la ventana de firma se abre sola, a pantalla completa
+  if (window.matchMedia('(max-width: 767.98px)').matches) {
+    const abrir = () => {
+      const boton = document.querySelector('[data-bs-target="#actasentrega-modal-firma"]');
+      if (boton && !modal.classList.contains('show')) { boton.click(); }
+    };
+    if (document.readyState === 'complete') { abrir(); } else { window.addEventListener('load', abrir); }
+  }
   window.addEventListener('resize', () => { if (modal.classList.contains('show')) { preparar(); } });
 
   form.addEventListener('submit', (e) => {

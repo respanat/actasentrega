@@ -8,6 +8,7 @@
  */
 
 use GlpiPlugin\Actasentrega\Acta;
+use GlpiPlugin\Actasentrega\Diseno;
 use GlpiPlugin\Actasentrega\Notificaciones;
 
 function plugin_actasentrega_install(): bool
@@ -211,6 +212,7 @@ function plugin_actasentrega_uninstall(): bool
     }
 
     Notificaciones::desinstalar();
+    Diseno::desinstalar();
     CronTask::unregister('actasentrega');
     ProfileRight::deleteProfileRights([Acta::$rightname]);
     return true;

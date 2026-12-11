@@ -27,36 +27,30 @@ final class PdfRenderer
         ActaBuilder::TIPO_TRASLADO   => 'Los activos relacionados pasan de la custodia de quien entrega a la de quien recibe, en el estado indicado.',
     ];
 
-    public static function render(array $d, string $huella, string $url_verificacion): string
+    /** Especificaciones técnicas por fila en el bloque de cada activo. */
+    private const BLOQUES_POR_FILA = 3;
+
+    /**
+     * @param array|null $diseno diseño a aplicar (ver Diseno::actual()); null = el configurado en GLPI
+     */
+    public static function render(array $d, string $huella, string $url_verificacion, ?array $diseno = null): string
     {
-        $pdf = new class ('P', 'mm', 'LETTER', true, 'UTF-8') extends TCPDF {
-            public string $pie = '';
-            public function Header(): void
-            {
-            }
-            public function Footer(): void
-            {
-                $this->SetY(-12);
-                $this->SetFont('dejavusans', '', 7);
-                $this->SetTextColor(110, 110, 110);
-                $this->Cell(0, 5, $this->pie . '   ·   Página ' . $this->getAliasNumPage() . ' de ' . $this->getAliasNbPages(), 0, 0, 'C');
-            }
-        };
-        $pdf->pie = $d['numero'] . '   ·   SHA-256 ' . substr($huella, 0, 16) . '…';
+        $diseno ??= Diseno::actual();
+        $pdf = self::nuevoPdf($d['numero'] . '   ·   SHA-256 ' . substr($huella, 0, 16) . '…', (string) ($diseno['pie'] ?? ''));
         $pdf->SetCreator('GLPI · Actas de entrega');
         $pdf->SetAuthor((string) ($d['entrega']['nombre'] ?? ''));
         $pdf->SetTitle(self::TITULOS[$d['tipo']] . ' ' . $d['numero']);
         $pdf->SetSubject('SHA-256 ' . $huella);
-        $pdf->SetMargins(18, 16, 18);
-        $pdf->SetAutoPageBreak(true, 18);
         $pdf->AddPage();
         $pdf->SetFont('dejavusans', '', 10);
 
         $e = fn ($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
-        $entidad = Dropdown::getDropdownName('glpi_entities', (int) $d['entidad']);
+        $entidad = self::organizacion($diseno, (int) $d['entidad']);
+        $principal  = $diseno['color_principal'] ?? Diseno::DEFECTOS['color_principal'];
+        $encabezado = $diseno['color_encabezado'] ?? Diseno::DEFECTOS['color_encabezado'];
 
-        $th = 'style="background-color:#e8eef5;font-weight:bold;"';
-        $sec = fn ($n, $t) => '<p style="font-size:9.5pt;color:#1F4E79;"><b>' . $n . '. ' . $e($t) . '</b></p>';
+        $th = 'style="background-color:' . $encabezado . ';font-weight:bold;"';
+        $sec = fn ($n, $t) => '<p style="font-size:9.5pt;color:' . $principal . ';"><b>' . $n . '. ' . $e($t) . '</b></p>';
 
         // 1. Personas: nombre, cargo, dependencia y ubicación tal como estaban en GLPI al generar
         $p = fn ($rol, $c) => $e($d[$rol][$c] ?? '') ?: '—';
@@ -87,12 +81,8 @@ HTML;
             );
             $det = (array) ActaBuilder::detalle($a['detalle'] ?? []);
             if ($det !== []) {
-                $partes = [];
-                foreach ($det as $clave => $valor) {
-                    $partes[] = '<b>' . $e(ActaBuilder::DETALLE[$clave] ?? $clave) . ':</b> ' . $e($valor);
-                }
-                $filas .= '<tr nobr="true"><td width="5%"></td><td width="95%" style="font-size:7.5pt;color:#333333;">'
-                    . implode('&nbsp;&nbsp;·&nbsp;&nbsp;', $partes) . '</td></tr>';
+                $filas .= '<tr nobr="true"><td width="5%"></td><td width="95%">'
+                    . self::bloquesDetalle($det, $principal) . '</td></tr>';
             }
         }
 
@@ -114,14 +104,14 @@ HTML;
         $s1 = $sec(1, 'Personas');
         $s2 = $sec(2, 'Activos (datos de GLPI al momento del acta)');
         $s3 = $sec(3, 'Declaración');
+        $cabecera = self::cabecera(
+            $diseno,
+            $entidad,
+            '<b style="font-size:12pt;">' . $e(self::TITULOS[$d['tipo']]) . '</b>',
+            '<b style="font-size:12pt;">' . $e($d['numero']) . '</b><br/><span style="font-size:9pt;">Fecha: ' . $e($d['fecha']) . '</span>'
+        );
         $html = <<<HTML
-<table cellpadding="2"><tr>
-  <td width="65%"><span style="font-size:9pt;color:#555555;">{$e($entidad)}</span><br/>
-    <b style="font-size:12pt;">{$e(self::TITULOS[$d['tipo']])}</b></td>
-  <td width="35%" align="right"><b style="font-size:12pt;">{$e($d['numero'])}</b><br/>
-    <span style="font-size:9pt;">Fecha: {$e($d['fecha'])}</span></td>
-</tr></table>
-<hr/>
+{$cabecera}
 {$s1}
 {$personas}
 {$s2}
@@ -174,5 +164,107 @@ HTML;
         );
 
         return $pdf->Output('', 'S');
+    }
+
+    /** PDF carta con márgenes, pie de control y, si se configuró, el texto del pie de la organización. */
+    public static function nuevoPdf(string $control, string $pie_org = ''): TCPDF
+    {
+        $pdf = new class ('P', 'mm', 'LETTER', true, 'UTF-8') extends TCPDF {
+            public string $pie = '';
+            public string $pie_org = '';
+            public function Header(): void
+            {
+            }
+            public function Footer(): void
+            {
+                $this->SetTextColor(110, 110, 110);
+                if ($this->pie_org !== '') {
+                    $this->SetY(-16);
+                    $this->SetFont('dejavusans', '', 7);
+                    $this->Cell(0, 4, $this->pie_org, 0, 0, 'C');
+                }
+                $this->SetY(-12);
+                $this->SetFont('dejavusans', '', 7);
+                $this->Cell(0, 5, $this->pie . '   ·   Página ' . $this->getAliasNumPage() . ' de ' . $this->getAliasNbPages(), 0, 0, 'C');
+            }
+        };
+        $pdf->pie     = $control;
+        $pdf->pie_org = $pie_org;
+        $pdf->SetMargins(18, 16, 18);
+        $pdf->SetAutoPageBreak(true, $pie_org !== '' ? 22 : 18);
+        return $pdf;
+    }
+
+    /** Nombre configurado de la organización o, si no hay, el de la entidad de GLPI. */
+    public static function organizacion(array $diseno, int $entidad): string
+    {
+        $org = trim((string) ($diseno['organizacion'] ?? ''));
+        if ($org !== '' || !class_exists(Dropdown::class)) {
+            return $org;
+        }
+        return (string) Dropdown::getDropdownName('glpi_entities', $entidad);
+    }
+
+    /**
+     * Encabezado del documento: logo (si hay), organización y título a la izquierda,
+     * datos de control a la derecha y una línea del color principal debajo.
+     */
+    public static function cabecera(array $diseno, string $organizacion, string $titulo_html, string $derecha_html): string
+    {
+        $e = fn ($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+        $principal = $diseno['color_principal'] ?? Diseno::DEFECTOS['color_principal'];
+        $logo = (string) ($diseno['logo'] ?? '');
+        $org = $organizacion !== '' ? '<span style="font-size:9pt;color:#555555;">' . $e($organizacion) . '</span><br/>' : '';
+
+        $celda_logo = '';
+        $ancho_titulo = 65;
+        if ($logo !== '' && is_file($logo) && ($dim = @getimagesize($logo)) !== false) {
+            // Máximo 16 mm de alto y 45 mm de ancho, conservando la proporción
+            $alto  = 16.0;
+            $ancho = $alto * $dim[0] / max(1, $dim[1]);
+            if ($ancho > 45) {
+                $ancho = 45.0;
+                $alto  = $ancho * $dim[1] / max(1, $dim[0]);
+            }
+            $pct = (int) ceil(($ancho + 4) / 179.9 * 100);
+            $celda_logo = sprintf(
+                '<td width="%d%%"><img src="%s" width="%smm" height="%smm"/></td>',
+                $pct,
+                $e($logo),
+                number_format($ancho, 1, '.', ''),
+                number_format($alto, 1, '.', '')
+            );
+            $ancho_titulo -= $pct;
+        }
+
+        return '<table cellpadding="2"><tr>' . $celda_logo
+            . '<td width="' . $ancho_titulo . '%">' . $org . $titulo_html . '</td>'
+            . '<td width="35%" align="right">' . $derecha_html . '</td>'
+            . '</tr></table>'
+            . '<table cellpadding="0"><tr><td style="border-bottom:1.2px solid ' . $principal . ';font-size:2pt;">&nbsp;</td></tr></table>';
+    }
+
+    /**
+     * Especificaciones técnicas en bloques uniformes: cada dato con su título arriba y su valor
+     * debajo, en una cuadrícula de BLOQUES_POR_FILA columnas.
+     */
+    public static function bloquesDetalle(array $det, string $principal): string
+    {
+        $e = fn ($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+        $ancho = number_format(100 / self::BLOQUES_POR_FILA, 2, '.', '');
+        $celdas = [];
+        foreach ($det as $clave => $valor) {
+            $celdas[] = '<td width="' . $ancho . '%" style="border:0.3px solid #CCCCCC;">'
+                . '<span style="font-size:6.5pt;color:' . $principal . ';"><b>' . $e(ActaBuilder::DETALLE[$clave] ?? $clave) . '</b></span><br/>'
+                . '<span style="font-size:7.5pt;color:#222222;">' . $e($valor) . '</span></td>';
+        }
+        while (count($celdas) % self::BLOQUES_POR_FILA !== 0) {
+            $celdas[] = '<td width="' . $ancho . '%"></td>';
+        }
+        $filas = '';
+        foreach (array_chunk($celdas, self::BLOQUES_POR_FILA) as $fila) {
+            $filas .= '<tr nobr="true">' . implode('', $fila) . '</tr>';
+        }
+        return '<table cellpadding="2.5" cellspacing="1.5">' . $filas . '</table>';
     }
 }

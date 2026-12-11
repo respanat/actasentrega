@@ -25,6 +25,9 @@ Proyecto de grado — Programa de Ingeniería de Software, Universidad de Cartag
 | Cargo, dependencia y ubicación de quien entrega y quien recibe; accesorios entregados | Pestaña, ficha y PDF; entran a la huella |
 | **Firma electrónica sin papel**: el usuario recibe un correo con el enlace, ve el acta, pulsa «Firmar», lee las implicaciones legales y laborales y confirma; o pulsa «No estoy de acuerdo» e indica el motivo | `front/firmar.php` (enlace del correo y «Mis actas») |
 | **Evidencia sellada** de cada firma (cuenta autenticada, fecha, IP, navegador, método de autenticación, huella del acta y texto aceptado) y **constancia de firma en PDF** | Ficha del acta, «Mis actas» y Gestión › Documentos |
+| **Firma presencial por QR**: el usuario escanea el código de la ficha del acta con su teléfono; la ventana de firma se abre sola a pantalla completa y la ficha del técnico se actualiza al firmar | Ficha del acta › Firma del usuario |
+| **Firma dibujada** con el dedo, lápiz o mouse: imagen y trazo quedan sellados en la evidencia y la firma aparece en la constancia | Ventana de firma |
+| **Diseño del acta configurable**: logo, color principal, color de los encabezados, nombre de la organización y texto del pie, con vista previa en PDF | Configuración › Complementos › Actas de entrega (engranaje) |
 | **Correos** con las notificaciones de GLPI: acta por firmar, recordatorio, firmada y rechazada (plantillas editables) | Configuración › Notificaciones |
 | **Recordatorios automáticos** de actas pendientes de firma | Configuración › Acciones automáticas › recordatorios |
 | Estados: generada → firmada / rechazada → anulada (con motivo obligatorio) | Ficha del acta |

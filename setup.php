@@ -76,6 +76,12 @@ function plugin_init_actasentrega(): void
     // Pestaña «Actas» (historial) en la ficha de cada activo asignable
     Plugin::registerClass(ActaItem::class, ['addtabon' => $CFG_GLPI['assignable_types'] ?? ['Computer']]);
 
+    // Configuración del diseño del acta (icono de engranaje en Configuración › Complementos).
+    // Texto literal del hook, igual en GLPI 11 y 12 (Hooks::CONFIG_PAGE).
+    if (Session::haveRight('config', UPDATE)) {
+        $PLUGIN_HOOKS['config_page']['actasentrega'] = 'front/config.php';
+    }
+
     // Listado de actas en Herramientas
     if (Acta::canView()) {
         $PLUGIN_HOOKS[Hooks::MENU_TOADD]['actasentrega'] = ['tools' => Acta::class];

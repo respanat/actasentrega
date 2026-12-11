@@ -1,0 +1,69 @@
+{# Configuración del diseño del acta y de la constancia de firma #}
+<div class="actasentrega container-fluid" style="max-width: 900px">
+  <form class="card" method="post" action="{{ form_url }}" enctype="multipart/form-data">
+    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+    <div class="card-header">
+      <h3 class="card-title"><i class="ti ti-palette me-2"></i>{{ __('Diseño del acta', 'actasentrega') }}</h3>
+      <a class="btn btn-outline-secondary btn-sm ms-auto" href="{{ vista_previa_url }}" target="_blank">
+        <i class="ti ti-eye me-1"></i>{{ __('Vista previa (PDF)', 'actasentrega') }}
+      </a>
+    </div>
+    <div class="card-body">
+      <div class="alert alert-info small">
+        <i class="ti ti-info-circle me-1"></i>{{ __('El diseño se aplica a las actas y constancias que se generen después de guardarlo. Las actas ya generadas conservan su PDF y su huella.', 'actasentrega') }}
+        {{ __('Para ver el resultado, guarde y abra la vista previa.', 'actasentrega') }}
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label fw-bold" for="actasentrega-logo">{{ __('Logo', 'actasentrega') }}</label>
+        {% if logo %}
+          <div class="d-flex align-items-center gap-3 mb-2">
+            <img src="{{ logo }}" alt="{{ __('Logo actual', 'actasentrega') }}" class="border rounded p-1 bg-white" style="max-height: 64px; max-width: 220px">
+            <label class="form-check mb-0">
+              <input class="form-check-input" type="checkbox" name="quitar_logo" value="1">
+              <span class="form-check-label">{{ __('Quitar el logo', 'actasentrega') }}</span>
+            </label>
+          </div>
+        {% endif %}
+        <input class="form-control" type="file" name="logo" id="actasentrega-logo" accept="image/png,image/jpeg">
+        <div class="form-hint">{{ __('PNG o JPG, máximo 1 MB. En el PDF se ajusta a 16 mm de alto. Se recomienda PNG con fondo transparente.', 'actasentrega') }}</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label fw-bold" for="actasentrega-org">{{ __('Nombre de la organización', 'actasentrega') }}</label>
+        <input class="form-control" type="text" name="organizacion" id="actasentrega-org" maxlength="{{ max_org }}"
+               value="{{ diseno.organizacion }}" placeholder="{{ entidad }}">
+        <div class="form-hint">{{ __('Va encima del título del acta. Si lo deja vacío, se usa el nombre de la entidad de GLPI:', 'actasentrega') }} <b>{{ entidad }}</b>.</div>
+      </div>
+
+      <div class="row mb-3">
+        <div class="col-sm-6">
+          <label class="form-label fw-bold" for="actasentrega-color1">{{ __('Color principal', 'actasentrega') }}</label>
+          <div class="d-flex gap-2 align-items-center">
+            <input class="form-control form-control-color" type="color" name="color_principal" id="actasentrega-color1" value="{{ diseno.color_principal }}">
+            <code>{{ diseno.color_principal }}</code>
+          </div>
+          <div class="form-hint">{{ __('Títulos de las secciones y línea del encabezado. De fábrica:', 'actasentrega') }} {{ defectos.color_principal }}</div>
+        </div>
+        <div class="col-sm-6">
+          <label class="form-label fw-bold" for="actasentrega-color2">{{ __('Color de los encabezados de tabla', 'actasentrega') }}</label>
+          <div class="d-flex gap-2 align-items-center">
+            <input class="form-control form-control-color" type="color" name="color_encabezado" id="actasentrega-color2" value="{{ diseno.color_encabezado }}">
+            <code>{{ diseno.color_encabezado }}</code>
+          </div>
+          <div class="form-hint">{{ __('Fondo de los títulos de las tablas. Use un tono claro para que el texto se lea. De fábrica:', 'actasentrega') }} {{ defectos.color_encabezado }}</div>
+        </div>
+      </div>
+
+      <div class="mb-1">
+        <label class="form-label fw-bold" for="actasentrega-pie">{{ __('Texto del pie de página', 'actasentrega') }}</label>
+        <input class="form-control" type="text" name="pie" id="actasentrega-pie" maxlength="{{ max_pie }}"
+               value="{{ diseno.pie }}" placeholder="{{ __('Ejemplo: NIT, dirección o teléfono de la organización', 'actasentrega') }}">
+        <div class="form-hint">{{ __('Una línea opcional en el pie de cada página, encima del número del acta y la huella.', 'actasentrega') }}</div>
+      </div>
+    </div>
+    <div class="card-footer d-flex">
+      <button type="submit" name="guardar" value="1" class="btn btn-primary ms-auto"><i class="ti ti-device-floppy me-1"></i>{{ __('Guardar', 'actasentrega') }}</button>
+    </div>
+  </form>
+</div>

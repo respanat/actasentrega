@@ -16,37 +16,28 @@ use TCPDF;
 
 final class ConstanciaRenderer
 {
-    public static function render(Acta $acta, array $firma): string
+    public static function render(Acta $acta, array $firma, ?array $diseno = null): string
     {
         $ev = json_decode((string) $firma['evidencia'], true) ?: [];
 
-        $pdf = new class ('P', 'mm', 'LETTER', true, 'UTF-8') extends TCPDF {
-            public string $pie = '';
-            public function Header(): void
-            {
-            }
-            public function Footer(): void
-            {
-                $this->SetY(-12);
-                $this->SetFont('dejavusans', '', 7);
-                $this->SetTextColor(110, 110, 110);
-                $this->Cell(0, 5, $this->pie . '   ·   Página ' . $this->getAliasNumPage() . ' de ' . $this->getAliasNbPages(), 0, 0, 'C');
-            }
-        };
+        $diseno ??= Diseno::actual();
         $numero = (string) $acta->fields['numero'];
-        $pdf->pie = 'Constancia de firma · ' . $numero . '   ·   Sello ' . substr((string) $firma['evidencia_sha256'], 0, 16) . '…';
+        $pdf = PdfRenderer::nuevoPdf(
+            'Constancia de firma · ' . $numero . '   ·   Sello ' . substr((string) $firma['evidencia_sha256'], 0, 16) . '…',
+            (string) ($diseno['pie'] ?? '')
+        );
         $pdf->SetCreator('GLPI · Actas de entrega');
         $pdf->SetTitle('Constancia de firma electrónica ' . $numero);
         $pdf->SetSubject('Sello SHA-256 ' . $firma['evidencia_sha256']);
-        $pdf->SetMargins(18, 16, 18);
-        $pdf->SetAutoPageBreak(true, 18);
         $pdf->AddPage();
         $pdf->SetFont('dejavusans', '', 9);
 
         $e = fn ($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
         $mono = fn ($s) => '<span style="font-family:dejavusansmono;font-size:7.5pt;">' . $e($s) . '</span>';
         $tipos = Acta::getTipos();
-        $entidad = \Dropdown::getDropdownName('glpi_entities', (int) $acta->fields['entities_id']);
+        $entidad = PdfRenderer::organizacion($diseno, (int) $acta->fields['entities_id']);
+        $principal = $diseno['color_principal'] ?? Diseno::DEFECTOS['color_principal'];
+        $fondo = 'style="background-color:' . ($diseno['color_encabezado'] ?? Diseno::DEFECTOS['color_encabezado']) . ';"';
 
         $filas = [
             'Acta'                    => $numero . ' — ' . ($tipos[$acta->fields['tipo']] ?? $acta->fields['tipo']),
@@ -66,35 +57,35 @@ final class ConstanciaRenderer
         }
         $tabla = '';
         foreach ($filas as $k => $v) {
-            $tabla .= '<tr><td width="30%" style="background-color:#f1f4f8;"><b>' . $e($k) . '</b></td><td width="70%">' . $e($v) . '</td></tr>';
+            $tabla .= '<tr><td width="30%" ' . $fondo . '><b>' . $e($k) . '</b></td><td width="70%">' . $e($v) . '</td></tr>';
         }
-        $huellas = '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Huella del acta (SHA-256)</b></td><td width="70%">' . $mono($firma['huella_acta']) . '</td></tr>'
-            . '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Huella del PDF del acta</b></td><td width="70%">' . $mono($firma['huella_pdf']) . '</td></tr>'
-            . '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Texto aceptado</b></td><td width="70%">Versión ' . $e($firma['texto_version']) . '<br/>' . $mono($firma['texto_sha256']) . '</td></tr>'
+        $huellas = '<tr><td width="30%" ' . $fondo . '><b>Huella del acta (SHA-256)</b></td><td width="70%">' . $mono($firma['huella_acta']) . '</td></tr>'
+            . '<tr><td width="30%" ' . $fondo . '><b>Huella del PDF del acta</b></td><td width="70%">' . $mono($firma['huella_pdf']) . '</td></tr>'
+            . '<tr><td width="30%" ' . $fondo . '><b>Texto aceptado</b></td><td width="70%">Versión ' . $e($firma['texto_version']) . '<br/>' . $mono($firma['texto_sha256']) . '</td></tr>'
             . (isset($ev['firma_imagen_sha256'])
-                ? '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Firma dibujada (imagen y trazo)</b></td><td width="70%">'
+                ? '<tr><td width="30%" ' . $fondo . '><b>Firma dibujada (imagen y trazo)</b></td><td width="70%">'
                     . $mono($ev['firma_imagen_sha256']) . '<br/>' . $mono($ev['firma_trazo_sha256'] ?? '') . '</td></tr>'
                 : '')
-            . '<tr><td width="30%" style="background-color:#f1f4f8;"><b>Sello de la evidencia</b></td><td width="70%">' . $mono($firma['evidencia_sha256']) . '</td></tr>';
+            . '<tr><td width="30%" ' . $fondo . '><b>Sello de la evidencia</b></td><td width="70%">' . $mono($firma['evidencia_sha256']) . '</td></tr>';
 
         $texto = nl2br($e($firma['texto_aceptado']));
 
+        $cabecera = PdfRenderer::cabecera(
+            $diseno,
+            $entidad,
+            '<b style="font-size:12pt;">CONSTANCIA DE FIRMA ELECTRÓNICA</b>',
+            '<b style="font-size:12pt;">' . $e($numero) . '</b><br/><span style="font-size:9pt;color:#2fb344;"><b>FIRMADA</b></span>'
+        );
         $html = <<<HTML
-<table cellpadding="2"><tr>
-  <td width="65%"><span style="font-size:9pt;color:#555555;">{$e($entidad)}</span><br/>
-    <b style="font-size:12pt;">CONSTANCIA DE FIRMA ELECTRÓNICA</b></td>
-  <td width="35%" align="right"><b style="font-size:12pt;">{$e($numero)}</b><br/>
-    <span style="font-size:9pt;color:#2fb344;"><b>FIRMADA</b></span></td>
-</tr></table>
-<hr/>
+{$cabecera}
 <p style="font-size:8.5pt;">El usuario identificado abajo revisó el acta {$e($numero)} en GLPI con su cuenta autenticada, leyó el texto de aceptación
 y confirmó su firma. Esta constancia complementa el PDF del acta, que no se modifica: ambos se relacionan por la huella SHA-256.</p>
-<p style="font-size:9.5pt;color:#1F4E79;"><b>1. Firma</b></p>
+<p style="font-size:9.5pt;color:{$principal};"><b>1. Firma</b></p>
 <table border="0.5" cellpadding="3" style="font-size:8.5pt;">{$tabla}</table>
 <!--FIRMA-->
-<p style="font-size:9.5pt;color:#1F4E79;"><b>2. Integridad</b></p>
+<p style="font-size:9.5pt;color:{$principal};"><b>2. Integridad</b></p>
 <table border="0.5" cellpadding="3" style="font-size:8.5pt;">{$huellas}</table>
-<p style="font-size:9.5pt;color:#1F4E79;"><b>3. Texto aceptado por el firmante</b></p>
+<p style="font-size:9.5pt;color:{$principal};"><b>3. Texto aceptado por el firmante</b></p>
 <p style="font-size:8pt;color:#333333;">{$texto}</p>
 HTML;
         [$parte1, $parte2] = explode('<!--FIRMA-->', $html, 2);
