@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Pruebas de la doble firma (v1.2.0): quién firma en segundo lugar, en qué orden y cuándo queda completa.
+ * Pruebas de la doble firma (v2.0.0): quién firma en segundo lugar, en qué orden y cuándo queda completa.
  */
 
 namespace GlpiPlugin\Actasentrega\Tests;

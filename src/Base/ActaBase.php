@@ -133,7 +133,7 @@ abstract class ActaBase extends CommonDBTM
                 Session::addMessageAfterRedirect(__('Cambio de estado no permitido.', 'actasentrega'), false, ERROR);
                 return false;
             }
-            // v1.2.0: el acta solo queda firmada con las firmas electrónicas (ya no se marca «firmada en papel»)
+            // v2.0.0: el acta solo queda firmada con las firmas electrónicas (ya no se marca «firmada en papel»)
             if ($input['estado'] === self::ESTADO_FIRMADA && empty($input['_desde_firma'])) {
                 Session::addMessageAfterRedirect(__('El acta queda firmada solo cuando la firman electrónicamente las dos partes.', 'actasentrega'), false, ERROR);
                 return false;
@@ -249,7 +249,7 @@ abstract class ActaBase extends CommonDBTM
             $canonico = ActaBuilder::canonico($datos);
             $huella   = hash('sha256', $canonico);
 
-            // v1.2.0: el PDF no se genera aquí. Mientras el acta está pendiente se revisa un borrador
+            // v2.0.0: el PDF no se genera aquí. Mientras el acta está pendiente se revisa un borrador
             // con marca de agua (no se guarda); el PDF definitivo se genera al completar las firmas.
 
             $acta_id = $this->add([
@@ -929,7 +929,7 @@ abstract class ActaBase extends CommonDBTM
      * - Acta firmada (o anulada después de firmarse): el PDF definitivo con las firmas y su anexo.
      * - Acta pendiente o rechazada (o anulada sin firmar): un borrador con marca de agua, generado
      *   al vuelo y sin guardar, para revisarlo antes de firmar.
-     * - Constancia (&constancia=1): solo existen en actas firmadas antes de la v1.2.0.
+     * - Constancia (&constancia=1): solo existen en actas firmadas antes de la v2.0.0.
      */
     public function enviarPdf(bool $constancia = false, bool $vista_firma = false, string $rol = Firma::ROL_USUARIO): void
     {

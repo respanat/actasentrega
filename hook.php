@@ -97,7 +97,7 @@ function plugin_actasentrega_install(): bool
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC;");
     }
 
-    // Firmas electrónicas (v1.1.0): una decisión por acta y rol (v1.2.0: usuario y contraparte) con su evidencia sellada.
+    // Firmas electrónicas (v1.1.0): una decisión por acta y rol (v2.0.0: usuario y contraparte) con su evidencia sellada.
     $table = 'glpi_plugin_actasentrega_firmas';
     if (!$DB->tableExists($table)) {
         $DB->doQuery("CREATE TABLE `$table` (
@@ -128,7 +128,7 @@ function plugin_actasentrega_install(): bool
         ) ENGINE=InnoDB DEFAULT CHARSET={$charset} COLLATE={$collation} ROW_FORMAT=DYNAMIC;");
     }
 
-    // v1.2.0: firma dibujada (imagen JPEG en base64 y trazo) y canal por el que se firmó
+    // v2.0.0: firma dibujada (imagen JPEG en base64 y trazo) y canal por el que se firmó
     foreach ([
         'canal'        => "varchar(20) NOT NULL DEFAULT 'enlace' AFTER `evidencia_sha256`",
         'firma_imagen' => 'mediumtext AFTER `canal`',
@@ -139,7 +139,7 @@ function plugin_actasentrega_install(): bool
         }
     }
 
-    // v1.2.0: doble firma. Cada acta admite una firma por rol (usuario y contraparte).
+    // v2.0.0: doble firma. Cada acta admite una firma por rol (usuario y contraparte).
     // Las firmas anteriores quedan como rol «usuario».
     if (!$DB->fieldExists($table, 'rol')) {
         $DB->doQuery("ALTER TABLE `$table` ADD `rol` varchar(20) NOT NULL DEFAULT 'usuario' AFTER `plugin_actasentrega_actas_id`");

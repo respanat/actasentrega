@@ -9,7 +9,7 @@
  * acta) y qué texto aceptó (versión, texto completo y su huella). Con las dos firmas se genera el PDF
  * del acta con las firmas estampadas y un anexo con la evidencia de cada una.
  *
- * Quién firma (v1.2.0), en este orden:
+ * Quién firma (v2.0.0), en este orden:
  *  1. el usuario de la ficha: quien recibe en entregas y traslados, y quien devuelve en devoluciones;
  *  2. la contraparte: quien entrega en entregas y traslados, y quien recibe (TI) en devoluciones.
  * Cuando el usuario firma, se avisa a la contraparte para que haga el mismo proceso (enlace o QR).

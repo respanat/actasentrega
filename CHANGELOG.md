@@ -2,7 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
-## [1.2.0] — en curso
+## [2.0.0] — en desarrollo
+
+Versión mayor: cambia la forma de firmar. Quien actualice desde la 1.x debe tener en cuenta:
+- Las actas requieren **dos firmas electrónicas** (usuario y la otra parte); las pendientes de la 1.x también pasan a esperar la segunda.
+- El PDF del acta **ya no se genera al crearla**, sino al quedar firmada. Las actas firmadas antes conservan su PDF y sus constancias.
+- Se retiró «Marcar como firmada en papel».
+- Mientras dure el desarrollo, la versión lleva el sufijo `-dev.N`, que sube con cada cambio de base de datos para que GLPI ofrezca «Actualizar».
+
 
 ### Agregado
 - **Firma presencial por QR** en la ficha del acta: el usuario lo escanea con su propio teléfono. La ficha consulta el estado (`front/estado.php`) y se recarga sola al firmar o rechazar.
