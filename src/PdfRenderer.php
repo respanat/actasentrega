@@ -32,11 +32,17 @@ final class PdfRenderer
 
     /**
      * @param array|null $diseno diseño a aplicar (ver Diseno::actual()); null = el configurado en GLPI
+     * @param array $opciones
+     *   - marca: texto de la marca de agua (borrador o acta sin validez); vacío en el acta firmada
+     *   - firmas: ['entrega' => [imagen (JPEG en base64), fecha], 'recibe' => [...]] firmas dibujadas para estampar
+     *   - anexo: evidencia de cada firma, lista de [titulo, filas (etiqueta => valor), imagen]
      */
-    public static function render(array $d, string $huella, string $url_verificacion, ?array $diseno = null): string
+    public static function render(array $d, string $huella, string $url_verificacion, ?array $diseno = null, array $opciones = []): string
     {
         $diseno ??= Diseno::actual();
         $pdf = self::nuevoPdf($d['numero'] . '   ·   SHA-256 ' . substr($huella, 0, 16) . '…', (string) ($diseno['pie'] ?? ''));
+        $pdf->marca = (string) ($opciones['marca'] ?? '');
+        $firmas = (array) ($opciones['firmas'] ?? []);
         $pdf->SetCreator('GLPI · Actas de entrega');
         $pdf->SetAuthor((string) ($d['entrega']['nombre'] ?? ''));
         $pdf->SetTitle(self::TITULOS[$d['tipo']] . ' ' . $d['numero']);
@@ -110,8 +116,14 @@ HTML;
             '<b style="font-size:12pt;">' . $e(self::TITULOS[$d['tipo']]) . '</b>',
             '<b style="font-size:12pt;">' . $e($d['numero']) . '</b><br/><span style="font-size:9pt;">Fecha: ' . $e($d['fecha']) . '</span>'
         );
+        $aviso = $pdf->marca !== ''
+            ? '<p style="font-size:8.5pt;color:#B42318;background-color:#FEF3F2;"><b>' . $e($pdf->marca) . '.</b> '
+                . 'Documento para revisión: el acta solo tiene validez cuando la firman electrónicamente las dos partes.</p>'
+            : '';
+        $firma_de = fn (string $parte) => self::celdaFirma($parte, $d[$parte] ?? [], $firmas[$parte] ?? null);
         $html = <<<HTML
 {$cabecera}
+{$aviso}
 {$s1}
 {$personas}
 {$s2}
@@ -128,11 +140,11 @@ HTML;
 {$s3}
 <p style="font-size:8.5pt;">{$e(self::DECLARACIONES[$d['tipo']])}</p>
 {$resp}
-<p></p><p></p>
+<p></p>
 <table cellpadding="1" style="font-size:8.5pt;" nobr="true"><tr>
-  <td width="45%" align="center">______________________________<br/><b>Entrega</b><br/>{$p('entrega', 'nombre')}<br/><span style="color:#555555;">{$e($d['entrega']['cargo'] ?? '')}</span></td>
+  <td width="45%" align="center">{$firma_de('entrega')}</td>
   <td width="10%"></td>
-  <td width="45%" align="center">______________________________<br/><b>Recibe</b><br/>{$p('recibe', 'nombre')}<br/><span style="color:#555555;">{$e($d['recibe']['cargo'] ?? '')}</span></td>
+  <td width="45%" align="center">{$firma_de('recibe')}</td>
 </tr></table>
 HTML;
         $pdf->writeHTML($html, true, false, true, false, '');
@@ -163,7 +175,51 @@ HTML;
             'L'
         );
 
+        // Anexo: evidencia de cada firma electrónica (reemplaza las constancias separadas)
+        $anexo = (array) ($opciones['anexo'] ?? []);
+        if ($anexo !== []) {
+            $pdf->AddPage();
+            $fondo = 'style="background-color:' . ($diseno['color_encabezado'] ?? Diseno::DEFECTOS['color_encabezado']) . ';"';
+            $html = '<p style="font-size:11pt;color:' . $principal . ';"><b>Anexo · Evidencia de las firmas electrónicas</b></p>'
+                . '<p style="font-size:8pt;">Cada persona revisó el acta ' . $e($d['numero']) . ' en GLPI con su cuenta autenticada, leyó el texto de '
+                . 'aceptación y firmó dibujando su firma. La evidencia de cada firma quedó sellada con SHA-256 y se relaciona con el acta por su huella. '
+                . 'Es una firma electrónica (Ley 527 de 1999 y Decreto 2364 de 2012); no es una firma digital con certificado.</p>';
+            foreach ($anexo as $bloque) {
+                $filas = '';
+                foreach ((array) $bloque['filas'] as $k => $v) {
+                    $filas .= '<tr><td width="30%" ' . $fondo . '><b>' . $e($k) . '</b></td><td width="70%">' . $e($v) . '</td></tr>';
+                }
+                $html .= '<p style="font-size:9.5pt;color:' . $principal . ';"><b>' . $e($bloque['titulo']) . '</b></p>'
+                    . '<table border="0.5" cellpadding="3" style="font-size:7.5pt;" nobr="true">' . $filas . '</table>';
+            }
+            $pdf->writeHTML($html, true, false, true, false, '');
+        }
+
         return $pdf->Output('', 'S');
+    }
+
+    /** Celda de firma: firma dibujada (si la hay) sobre la línea, parte, nombre, cargo y fecha de la firma. */
+    private static function celdaFirma(string $parte, array $persona, ?array $firma): string
+    {
+        $e = fn ($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+        $img = '';
+        $bin = $firma !== null ? (string) base64_decode((string) ($firma['imagen'] ?? ''), true) : '';
+        if ($bin !== '' && ($dim = @getimagesizefromstring($bin)) !== false) {
+            // Máximo 55 x 20 mm, conservando la proporción
+            $alto  = 20.0;
+            $ancho = $alto * $dim[0] / max(1, $dim[1]);
+            if ($ancho > 55) {
+                $ancho = 55.0;
+                $alto  = $ancho * $dim[1] / max(1, $dim[0]);
+            }
+            $img = sprintf('<img src="@%s" width="%smm" height="%smm"/><br/>', base64_encode($bin), number_format($ancho, 1, '.', ''), number_format($alto, 1, '.', ''));
+        } else {
+            $img = '<br/><br/><br/>';
+        }
+        $fecha = $firma !== null && ($firma['fecha'] ?? '') !== ''
+            ? '<br/><span style="font-size:7pt;color:#2F7D32;">Firmado electrónicamente el ' . $e($firma['fecha']) . '</span>' : '';
+        return $img . '______________________________<br/><b>' . ($parte === 'entrega' ? 'Entrega' : 'Recibe') . '</b><br/>'
+            . ($e($persona['nombre'] ?? '') ?: '—') . '<br/><span style="color:#555555;">' . $e($persona['cargo'] ?? '') . '</span>' . $fecha;
     }
 
     /** PDF carta con márgenes, pie de control y, si se configuró, el texto del pie de la organización. */
@@ -172,8 +228,32 @@ HTML;
         $pdf = new class ('P', 'mm', 'LETTER', true, 'UTF-8') extends TCPDF {
             public string $pie = '';
             public string $pie_org = '';
+            public string $marca = '';
             public function Header(): void
             {
+                // Marca de agua diagonal (borrador o acta sin validez), debajo del contenido
+                if ($this->marca === '') {
+                    return;
+                }
+                // «BORRADOR · PENDIENTE DE FIRMA» → palabra grande y el resto debajo, más pequeño
+                [$grande, $resto] = array_pad(array_map('trim', explode('·', $this->marca, 2)), 2, '');
+                $cx = $this->getPageWidth() / 2;
+                $cy = $this->getPageHeight() / 2;
+                $this->SetTextColor(225, 80, 80);
+                $this->SetAlpha(0.14);
+                $this->StartTransform();
+                $this->Rotate(35, $cx, $cy);
+                $this->SetFont('dejavusans', 'B', 64);
+                $this->SetXY(0, $cy - 16);
+                $this->Cell($this->getPageWidth(), 22, $grande, 0, 0, 'C', false, '', 0, false, 'T', 'M');
+                if ($resto !== '') {
+                    $this->SetFont('dejavusans', 'B', 22);
+                    $this->SetXY(0, $cy + 7);
+                    $this->Cell($this->getPageWidth(), 10, $resto, 0, 0, 'C', false, '', 0, false, 'T', 'M');
+                }
+                $this->StopTransform();
+                $this->SetAlpha(1);
+                $this->SetTextColor(0, 0, 0);
             }
             public function Footer(): void
             {

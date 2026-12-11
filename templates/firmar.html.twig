@@ -26,7 +26,9 @@
           <img src="data:image/jpeg;base64,{{ firma.firma_imagen }}" alt="{{ __('Firma dibujada', 'actasentrega') }}" class="mt-2 border rounded bg-white" style="max-width: 260px; width: 100%">
         {% endif %}
       </div>
-      {% if constancia_url %}
+      {% if acta.estado == 'firmada' %}
+        <a class="btn btn-success btn-sm ms-2" href="{{ pdf_url }}" target="_blank"><i class="ti ti-file-certificate me-1"></i>{{ __('Acta firmada (PDF)', 'actasentrega') }}</a>
+      {% elseif constancia_url %}
         <a class="btn btn-success btn-sm ms-2" href="{{ constancia_url }}" target="_blank"><i class="ti ti-certificate me-1"></i>{{ __('Constancia de firma', 'actasentrega') }}</a>
       {% endif %}
     </div>
@@ -69,7 +71,7 @@
               <i class="ti ti-signature me-1"></i>{{ __('Firmar', 'actasentrega') }}
             </button>
           {% endif %}
-          <a class="btn btn-outline-secondary w-100" href="{{ pdf_url }}" target="_blank"><i class="ti ti-file-type-pdf me-1"></i>{{ __('Descargar el acta (PDF)', 'actasentrega') }}</a>
+          <a class="btn btn-outline-secondary w-100" href="{{ pdf_url }}" target="_blank"><i class="ti ti-file-type-pdf me-1"></i>{{ acta.estado == 'firmada' ? __('Descargar el acta firmada (PDF)', 'actasentrega') : __('Ver el borrador del acta (PDF)', 'actasentrega') }}</a>
         </div>
       </div>
     </div>
@@ -150,7 +152,7 @@
           <ul class="mb-0 mt-1 ps-3">
             {% for i in items %}<li>{{ i.nombre }} · {{ __('Serie', 'actasentrega') }} {{ i.serial }}</li>{% endfor %}
           </ul>
-          <a class="d-md-none" href="{{ pdf_url }}" target="_blank"><i class="ti ti-file-type-pdf me-1"></i>{{ __('Ver el acta completa (PDF)', 'actasentrega') }}</a>
+          <a class="d-md-none" href="{{ pdf_url }}" target="_blank"><i class="ti ti-file-type-pdf me-1"></i>{{ __('Ver el borrador del acta (PDF)', 'actasentrega') }}</a>
         </div>
         <p class="fw-bold">{{ texto.intro }}</p>
         <div id="actasentrega-texto-legal" class="border rounded p-3 actasentrega-texto-legal">

@@ -58,6 +58,15 @@ final class DobleFirmaTest extends TestCase
         $this->assertNull(Firma::rolPendiente(['estado' => 'anulada'] + self::ENTREGA, []));
     }
 
+    public function testParteQueFirmaCadaRol(): void
+    {
+        $this->assertSame('recibe', Firma::parteDeRol('entrega', Firma::ROL_USUARIO));
+        $this->assertSame('entrega', Firma::parteDeRol('entrega', Firma::ROL_CONTRAPARTE));
+        $this->assertSame('recibe', Firma::parteDeRol('traslado', Firma::ROL_USUARIO));
+        $this->assertSame('entrega', Firma::parteDeRol('devolucion', Firma::ROL_USUARIO));
+        $this->assertSame('recibe', Firma::parteDeRol('devolucion', Firma::ROL_CONTRAPARTE));
+    }
+
     public function testTextoDeLaContraparte(): void
     {
         $entrega = TextoLegal::textoPlano(TextoLegal::paraContraparte('entrega', 'Ana Pérez'));

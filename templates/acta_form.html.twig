@@ -6,11 +6,13 @@
     <span class="badge fs-5 {{ acta.estado == 'anulada' ? 'bg-danger-lt' : (acta.estado == 'firmada' ? 'bg-success-lt' : (acta.estado == 'rechazada' ? 'bg-yellow-lt' : 'bg-blue-lt')) }}">
       {{ estados[acta.estado] ?? acta.estado }}
     </span>
-    {% if pdf_url %}
-      <a class="btn btn-outline-secondary ms-auto" href="{{ pdf_url }}" target="_blank">
-        <i class="ti ti-file-type-pdf me-1"></i>{{ __('Abrir PDF', 'actasentrega') }}
-      </a>
-    {% endif %}
+    <a class="btn btn-outline-secondary ms-auto" href="{{ pdf_url }}" target="_blank">
+      {% if pdf_firmado %}
+        <i class="ti ti-file-certificate me-1"></i>{{ __('PDF firmado', 'actasentrega') }}
+      {% else %}
+        <i class="ti ti-file-type-pdf me-1"></i>{{ __('Ver borrador (PDF)', 'actasentrega') }}
+      {% endif %}
+    </a>
   </div>
 
   {% if integridad.valida %}
@@ -149,19 +151,10 @@
         </div>
       </div>
 
-      {% if puede_editar and transiciones is not empty %}
+      {% if puede_editar and 'anulada' in transiciones %}
       <div class="card mb-3">
         <div class="card-header"><h3 class="card-title">{{ __('Cambiar estado', 'actasentrega') }}</h3></div>
         <div class="card-body">
-          {% if 'firmada' in transiciones %}
-          <form method="post" action="{{ form_url }}" class="mb-3">
-            <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="id" value="{{ acta.id }}">
-            <p class="text-muted small">{{ __('Solo si las dos partes firmaron una copia en papel. Lo normal es que firmen con el enlace del correo o con el QR.', 'actasentrega') }}</p>
-            <button type="submit" name="firmar" value="1" class="btn btn-outline-success w-100"
-                    onclick="return confirm('{{ __('¿Confirma que tiene la copia en papel firmada por ambas partes?', 'actasentrega')|e('js') }}');"><i class="ti ti-writing-sign me-1"></i>{{ __('Marcar como firmada en papel', 'actasentrega') }}</button>
-          </form>
-          {% endif %}
           {% if 'anulada' in transiciones %}
           <form method="post" action="{{ form_url }}">
             <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">

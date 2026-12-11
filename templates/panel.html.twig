@@ -175,7 +175,7 @@
             </td>
             <td class="text-end text-nowrap">
               <a class="btn btn-sm btn-outline-primary" href="{{ form_url }}?id={{ r.id }}">{{ __('Ver', 'actasentrega') }}</a>
-              {% if r.documents_id > 0 %}
+              {% if r.estado == 'firmada' or (r.estado == 'anulada' and r.documents_id > 0) %}
                 <a class="btn btn-sm btn-outline-secondary" href="{{ pdf_base }}{{ r.id }}" target="_blank"><i class="ti ti-file-type-pdf"></i> PDF</a>
               {% endif %}
             </td>

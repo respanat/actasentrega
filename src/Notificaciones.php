@@ -288,7 +288,7 @@ final class Notificaciones
                     '<p>El acta de <b>##acta.tipo_minuscula##</b> <b>##acta.numero##</b> fue firmada electrónicamente por '
                     . '<b>##acta.firmante##</b> el ##acta.fecha_firma##.</p>'
                     . $activos_html
-                    . '<p>El acta y su constancia de firma quedan disponibles en «Mis actas» y en Gestión › Documentos de GLPI.</p>'
+                    . '<p>El acta firmada, con la evidencia de las firmas en su anexo, queda disponible en «Mis actas» y en Gestión › Documentos de GLPI.</p>'
                     . '<p style="margin:20px 0"><a href="##acta.url_firma##" style="color:#206bc4">Ver el acta</a></p>'
                 ),
                 'texto' => "El acta ##acta.numero## fue firmada electrónicamente por ##acta.firmante## el ##acta.fecha_firma##.\n"

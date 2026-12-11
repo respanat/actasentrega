@@ -132,7 +132,12 @@ abstract class ActaBase extends CommonDBTM
                 Session::addMessageAfterRedirect(__('Cambio de estado no permitido.', 'actasentrega'), false, ERROR);
                 return false;
             }
-            // Rechazar solo lo puede hacer el propio usuario desde la página de firma (Firma::rechazar)
+            // v1.2.0: el acta solo queda firmada con las firmas electrónicas (ya no se marca «firmada en papel»)
+            if ($input['estado'] === self::ESTADO_FIRMADA && empty($input['_desde_firma'])) {
+                Session::addMessageAfterRedirect(__('El acta queda firmada solo cuando la firman electrónicamente las dos partes.', 'actasentrega'), false, ERROR);
+                return false;
+            }
+            // Rechazar solo lo puede hacer quien firma, desde la página de firma (Firma::rechazar)
             if ($input['estado'] === self::ESTADO_RECHAZADA && empty($input['_desde_firma'])) {
                 Session::addMessageAfterRedirect(__('Solo el usuario puede rechazar el acta desde el enlace de firma.', 'actasentrega'), false, ERROR);
                 return false;
@@ -154,7 +159,6 @@ abstract class ActaBase extends CommonDBTM
             $detalle = match (true) {
                 $this->fields['estado'] === self::ESTADO_ANULADA => (string) $this->fields['motivo_anulacion'],
                 !empty($this->input['_desde_firma'])             => (string) ($this->input['_detalle_firma'] ?? ''),
-                $this->fields['estado'] === self::ESTADO_FIRMADA => __('marcada por TI (copia en papel)', 'actasentrega'),
                 default                                          => null,
             };
             self::registrarEvento($this->getID(), $this->fields['estado'], $detalle);
@@ -244,15 +248,8 @@ abstract class ActaBase extends CommonDBTM
             $canonico = ActaBuilder::canonico($datos);
             $huella   = hash('sha256', $canonico);
 
-            // PDF con la huella y el QR de verificación
-            $pdf = PdfRenderer::render($datos, $huella, self::urlVerificacion($datos['numero'], $huella));
-            $documents_id = self::guardarPdf(
-                $pdf,
-                $datos['numero'] . '.pdf',
-                sprintf('%s %s', self::getTipos()[$tipo], $datos['numero']),
-                $datos['entidad'],
-                'SHA-256: ' . $huella
-            );
+            // v1.2.0: el PDF no se genera aquí. Mientras el acta está pendiente se revisa un borrador
+            // con marca de agua (no se guarda); el PDF definitivo se genera al completar las firmas.
 
             $acta_id = $this->add([
                 '_desde_generar'     => true,
@@ -270,8 +267,6 @@ abstract class ActaBase extends CommonDBTM
                 'accesorios'         => $datos['accesorios'],
                 'contenido_canonico' => $canonico,
                 'huella_sha256'      => $huella,
-                'huella_pdf'         => hash('sha256', $pdf),
-                'documents_id'       => $documents_id,
             ]);
             if (!$acta_id) {
                 throw new \RuntimeException('No se pudo registrar el acta.');
@@ -291,13 +286,6 @@ abstract class ActaBase extends CommonDBTM
                     'detalle'       => json_encode(ActaBuilder::detalle($a['detalle']), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 ]);
             }
-
-            // Vincular el PDF al acta, a las personas y a cada activo
-            $vinculos = [[\GlpiPlugin\Actasentrega\Acta::class, $acta_id], [User::class, $entrega], [User::class, $recibe]];
-            foreach ($activos as $a) {
-                $vinculos[] = [$a['itemtype'], $a['items_id']];
-            }
-            self::vincularDocumento($documents_id, $vinculos);
 
             self::registrarEvento($acta_id, 'generada', sprintf('%d activo(s); completitud %s %%', count($activos), ActaBuilder::completitud($datos)));
             $DB->commit();
@@ -809,9 +797,9 @@ abstract class ActaBase extends CommonDBTM
             'url_verificacion' => self::urlVerificacion($this->fields['numero'], $this->fields['huella_sha256']),
             'doc_url'      => $this->fields['documents_id'] > 0
                 ? Document::getFormURLWithID((int) $this->fields['documents_id']) : '',
-            'pdf_url'      => $this->fields['documents_id'] > 0
-                ? $GLOBALS['CFG_GLPI']['root_doc'] . '/plugins/actasentrega/front/descargar.php?id=' . $ID
-                : '',
+            // Pendiente: borrador con marca de agua; firmada: el PDF definitivo
+            'pdf_url'      => $GLOBALS['CFG_GLPI']['root_doc'] . '/plugins/actasentrega/front/descargar.php?id=' . $ID,
+            'pdf_firmado'  => $this->fields['documents_id'] > 0 && !in_array($this->fields['estado'], [self::ESTADO_GENERADA, self::ESTADO_RECHAZADA], true),
         ]);
         return true;
     }
@@ -880,10 +868,33 @@ abstract class ActaBase extends CommonDBTM
     }
 
     /** Envía el PDF del acta tras comprobar el acceso; registra la descarga en la bitácora. */
+    /**
+     * Envía el PDF del acta tras comprobar el acceso; registra la descarga en la bitácora.
+     *
+     * - Acta firmada (o anulada después de firmarse): el PDF definitivo con las firmas y su anexo.
+     * - Acta pendiente o rechazada (o anulada sin firmar): un borrador con marca de agua, generado
+     *   al vuelo y sin guardar, para revisarlo antes de firmar.
+     * - Constancia (&constancia=1): solo existen en actas firmadas antes de la v1.2.0.
+     */
     public function enviarPdf(bool $constancia = false, bool $vista_firma = false, string $rol = Firma::ROL_USUARIO): void
     {
+        $nombre = $this->fields['numero'];
+        $estado = $this->fields['estado'];
+
+        if (!$constancia && in_array($estado, [self::ESTADO_GENERADA, self::ESTADO_RECHAZADA], true)) {
+            $this->enviarBorrador($vista_firma);
+            return;
+        }
+        if (!$constancia && $estado === self::ESTADO_FIRMADA && (int) $this->fields['documents_id'] <= 0) {
+            // El PDF firmado no se pudo generar al completar las firmas: se intenta de nuevo
+            $this->generarPdfFirmado();
+        }
+        if (!$constancia && (int) $this->fields['documents_id'] <= 0) {
+            $this->enviarBorrador($vista_firma);
+            return;
+        }
+
         $documents_id = (int) $this->fields['documents_id'];
-        $nombre       = $this->fields['numero'];
         if ($constancia) {
             $rol = $rol === Firma::ROL_CONTRAPARTE ? Firma::ROL_CONTRAPARTE : Firma::ROL_USUARIO;
             $documents_id = (int) (Firma::deActa($this->getID(), $rol)['documents_id'] ?? 0);
@@ -903,6 +914,151 @@ abstract class ActaBase extends CommonDBTM
         header('Content-Length: ' . filesize($ruta));
         header('X-Content-Type-Options: nosniff');
         readfile($ruta);
+    }
+
+    /** Borrador con marca de agua, generado al vuelo (no se guarda). */
+    private function enviarBorrador(bool $vista_firma): void
+    {
+        $marca = match ($this->fields['estado']) {
+            self::ESTADO_RECHAZADA => 'RECHAZADA · SIN VALIDEZ',
+            self::ESTADO_ANULADA   => 'ANULADA · SIN VALIDEZ',
+            default                => 'BORRADOR · PENDIENTE DE FIRMA',
+        };
+        $pdf = PdfRenderer::render(
+            $this->datosPdf(),
+            (string) $this->fields['huella_sha256'],
+            self::urlVerificacion($this->fields['numero'], $this->fields['huella_sha256']),
+            null,
+            ['marca' => $marca, 'firmas' => $this->firmasParaPdf()]
+        );
+        self::registrarEvento($this->getID(), $vista_firma ? 'revision_usuario' : 'vista_borrador');
+        header('Content-Type: application/pdf');
+        header('Content-Disposition: inline; filename="' . $this->fields['numero'] . '-borrador.pdf"');
+        header('Content-Length: ' . strlen($pdf));
+        header('Cache-Control: no-store');
+        header('X-Content-Type-Options: nosniff');
+        echo $pdf;
+    }
+
+    /**
+     * Genera y guarda el PDF definitivo del acta firmada: firmas dibujadas sobre sus líneas y anexo con
+     * la evidencia de cada firma. Lo vincula al acta, a las personas y a los activos.
+     *
+     * @return int id del documento, o 0 si no se pudo
+     */
+    public function generarPdfFirmado(): int
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        if ($this->fields['estado'] !== self::ESTADO_FIRMADA) {
+            return 0;
+        }
+        try {
+            $pdf = PdfRenderer::render(
+                $this->datosPdf(),
+                (string) $this->fields['huella_sha256'],
+                self::urlVerificacion($this->fields['numero'], $this->fields['huella_sha256']),
+                null,
+                ['firmas' => $this->firmasParaPdf(), 'anexo' => $this->anexoFirmas()]
+            );
+            $documents_id = self::guardarPdf(
+                $pdf,
+                $this->fields['numero'] . '.pdf',
+                sprintf('%s %s (firmada)', self::getTipos()[$this->fields['tipo']] ?? '', $this->fields['numero']),
+                (int) $this->fields['entities_id'],
+                'SHA-256 del acta: ' . $this->fields['huella_sha256']
+            );
+            // documents_id y huella_pdf son inmutables para update(): solo se escriben aquí, una vez
+            $DB->update(self::getTable(), ['documents_id' => $documents_id, 'huella_pdf' => hash('sha256', $pdf)], ['id' => $this->getID()]);
+
+            $vinculos = [[\GlpiPlugin\Actasentrega\Acta::class, $this->getID()], [User::class, (int) $this->fields['users_id_entrega']], [User::class, (int) $this->fields['users_id_recibe']]];
+            foreach ($DB->request(['FROM' => ActaItem::getTable(), 'WHERE' => ['plugin_actasentrega_actas_id' => $this->getID()]]) as $i) {
+                $vinculos[] = [$i['itemtype'], (int) $i['items_id']];
+            }
+            self::vincularDocumento($documents_id, $vinculos);
+            self::registrarEvento($this->getID(), 'pdf_firmado', 'documento ' . $documents_id);
+            $this->getFromDB($this->getID());
+            return $documents_id;
+        } catch (Throwable $e) {
+            self::registrarEvento($this->getID(), 'error', 'PDF firmado: ' . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /** Datos del acta para el PDF, tal como quedaron al generarla (personas del contenido sellado). */
+    public function datosPdf(): array
+    {
+        /** @var \DBmysql $DB */
+        global $DB;
+
+        $activos = [];
+        foreach ($DB->request(['FROM' => ActaItem::getTable(), 'WHERE' => ['plugin_actasentrega_actas_id' => $this->getID()], 'ORDER' => 'id ASC']) as $i) {
+            $item = getItemForItemtype($i['itemtype']);
+            $i['tipo_activo'] = $item ? $item::getTypeName(1) : $i['itemtype'];
+            $i['detalle'] = ActaBuilder::detalle($i['detalle'] ?? '');
+            $activos[] = $i;
+        }
+        $personas = self::personasFirmadas($this->fields);
+        return [
+            'tipo'          => $this->fields['tipo'],
+            'numero'        => $this->fields['numero'],
+            'fecha'         => $this->fields['fecha_generacion'],
+            'entidad'       => (int) $this->fields['entities_id'],
+            'entrega'       => $personas['entrega'],
+            'recibe'        => $personas['recibe'],
+            'observaciones' => (string) $this->fields['observaciones'],
+            'accesorios'    => (string) ($this->fields['accesorios'] ?? ''),
+            'activos'       => $activos,
+        ];
+    }
+
+    /** Firmas aceptadas por parte del acta («entrega» / «recibe»), para estamparlas en el PDF. */
+    private function firmasParaPdf(): array
+    {
+        $r = [];
+        foreach (Firma::firmas($this->getID()) as $rol => $f) {
+            if ($f['decision'] !== Firma::ACEPTADA) {
+                continue;
+            }
+            $r[Firma::parteDeRol((string) $this->fields['tipo'], $rol)] = [
+                'imagen' => (string) ($f['firma_imagen'] ?? ''),
+                'fecha'  => (string) $f['fecha'],
+            ];
+        }
+        return $r;
+    }
+
+    /** Evidencia de cada firma para el anexo del PDF firmado. */
+    private function anexoFirmas(): array
+    {
+        $bloques = [];
+        $n = 0;
+        foreach (Firma::firmas($this->getID()) as $rol => $f) {
+            if ($f['decision'] !== Firma::ACEPTADA) {
+                continue;
+            }
+            $n++;
+            $ev = json_decode((string) $f['evidencia'], true) ?: [];
+            $filas = [
+                'Firmante'              => trim(($ev['usuario_nombre'] ?? '') . ' (' . ($ev['usuario_login'] ?? '') . ')'),
+                'Correo'                => $ev['usuario_correo'] ?? '',
+                'Fecha y hora'          => trim(($ev['fecha_local'] ?? '') . '   ·   ' . ($ev['fecha_iso'] ?? ''), ' ·'),
+                'Autenticación'         => $ev['metodo_autenticacion'] ?? '',
+                'Dirección IP'          => trim(($ev['ip'] ?? '') . (($ev['ip_reenviada'] ?? '') !== '' ? '   ·   reenviada por proxy: ' . $ev['ip_reenviada'] : '')),
+                'Navegador'             => $ev['navegador'] ?? '',
+                'Cómo se firmó'         => ($ev['canal'] ?? '') === Firma::CANAL_QR
+                    ? 'En persona: escaneó el código QR con su teléfono' : 'Enlace recibido por correo o desde «Mis actas»',
+                'Texto aceptado'        => 'Versión ' . $f['texto_version'] . ' · SHA-256 ' . $f['texto_sha256'],
+                'Firma dibujada'        => isset($ev['firma_puntos'])
+                    ? sprintf('%d trazos, %d puntos · imagen SHA-256 %s', $ev['firma_trazos'] ?? 0, $ev['firma_puntos'], $ev['firma_imagen_sha256'] ?? '') : 'No',
+                'Huella del acta'       => (string) $f['huella_acta'],
+                'Sello de la evidencia' => (string) $f['evidencia_sha256'],
+            ];
+            $parte = Firma::parteDeRol((string) $this->fields['tipo'], $rol) === 'entrega' ? 'Entrega' : 'Recibe';
+            $bloques[] = ['titulo' => sprintf('Firma %d · %s', $n, $parte), 'filas' => $filas];
+        }
+        return $bloques;
     }
 
     public function rawSearchOptions()

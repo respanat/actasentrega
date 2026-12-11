@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Generar, consultar, firmar y anular actas.
+ * Generar, consultar, reenviar el enlace de firma y anular actas.
  *
  * @copyright 2026 Ramiro Alfonso España Tejada
  * @license   GPL-3.0-or-later
@@ -18,12 +18,6 @@ if (isset($_POST['generar'])) {
     Session::checkRight(Acta::$rightname, CREATE);
     $id = $acta->generar($_POST);
     Html::redirect($id ? Acta::getFormURLWithID($id) : Html::getBackUrl());
-}
-
-if (isset($_POST['firmar'])) {
-    $acta->check((int) $_POST['id'], UPDATE);
-    $acta->update(['id' => (int) $_POST['id'], 'estado' => Acta::ESTADO_FIRMADA]);
-    Html::back();
 }
 
 if (isset($_POST['reenviar'])) {

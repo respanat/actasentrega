@@ -1,13 +1,13 @@
 <?php
 
 /**
- * Firma electrónica del acta por parte del usuario (sin papel).
+ * Firma electrónica del acta (sin papel): primero el usuario y después la contraparte.
  *
  * El usuario abre el enlace que recibe por correo, ve el acta, pulsa «Firmar», lee las implicaciones
  * legales y laborales y confirma. Se guarda una evidencia sellada con SHA-256: quién (cuenta autenticada
  * en GLPI), cuándo, desde dónde (IP y navegador), cómo (método de autenticación), qué firmó (huella del
- * acta y del PDF) y qué texto aceptó (versión, texto completo y su huella). Con eso se emite una
- * constancia en PDF, al estilo del «registro de auditoría» de los servicios de firma comerciales.
+ * acta) y qué texto aceptó (versión, texto completo y su huella). Con las dos firmas se genera el PDF
+ * del acta con las firmas estampadas y un anexo con la evidencia de cada una.
  *
  * Quién firma (v1.2.0), en este orden:
  *  1. el usuario de la ficha: quien recibe en entregas y traslados, y quien devuelve en devoluciones;
@@ -55,6 +55,13 @@ final class Firma
             ? (int) ($fields['users_id_recibe'] ?? 0)
             : (int) ($fields['users_id_entrega'] ?? 0);
         return $id > 0 && $id !== self::firmanteId($fields) ? $id : 0;
+    }
+
+    /** Parte del acta que firma con un rol: «entrega» o «recibe». */
+    public static function parteDeRol(string $tipo, string $rol): string
+    {
+        $usuario = $rol !== self::ROL_CONTRAPARTE;
+        return ($usuario === ($tipo === ActaBuilder::TIPO_DEVOLUCION)) ? 'entrega' : 'recibe';
     }
 
     public static function idDeRol(array $fields, string $rol): int
@@ -155,14 +162,13 @@ final class Firma
         $id      = (int) ($fields['id'] ?? 0);
         $firmas  = self::firmas($id);
         $turno   = self::rolPendiente($fields, $firmas);
-        $dev     = ($fields['tipo'] ?? '') === ActaBuilder::TIPO_DEVOLUCION;
         $r = [];
         foreach (self::rolesRequeridos($fields) as $rol) {
             $f = $firmas[$rol] ?? null;
             $users_id = $f ? (int) $f['users_id'] : self::idDeRol($fields, $rol);
             $r[] = [
                 'rol'      => $rol,
-                'parte'    => ($rol === self::ROL_USUARIO) === $dev ? __('Entrega', 'actasentrega') : __('Recibe', 'actasentrega'),
+                'parte'    => self::parteDeRol((string) ($fields['tipo'] ?? ''), $rol) === 'entrega' ? __('Entrega', 'actasentrega') : __('Recibe', 'actasentrega'),
                 'users_id' => $users_id,
                 'nombre'   => Acta::nombreUsuario($users_id),
                 'firma'    => $f,
@@ -286,7 +292,7 @@ final class Firma
                 'user_agent'           => $evidencia['navegador'],
                 'metodo_autenticacion' => $evidencia['metodo_autenticacion'],
                 'huella_acta'          => $evidencia['huella_acta'],
-                'huella_pdf'           => $evidencia['huella_pdf'],
+                'huella_pdf'           => $evidencia['huella_pdf'] !== '' ? $evidencia['huella_pdf'] : null,
                 'texto_version'        => TextoLegal::VERSION,
                 'texto_aceptado'       => $texto,
                 'texto_sha256'         => $evidencia['texto_sha256'],
@@ -324,23 +330,10 @@ final class Firma
 
         $acta->getFromDB($acta->getID());
 
-        // Constancia en PDF (solo para firmas). Si falla, la firma ya es válida: queda en la bitácora.
-        if ($decision === self::ACEPTADA) {
-            try {
-                $pdf = ConstanciaRenderer::render($acta, self::deActa($acta->getID(), $rol));
-                $sufijo = $rol === self::ROL_CONTRAPARTE ? '-constancia-firma-2' : '-constancia-firma';
-                $documents_id = Acta::guardarPdf(
-                    $pdf,
-                    $acta->fields['numero'] . $sufijo . '.pdf',
-                    sprintf(__('Constancia de firma %s', 'actasentrega'), $acta->fields['numero'] . ' · ' . $user->getFriendlyName()),
-                    (int) $acta->fields['entities_id'],
-                    'Sello de evidencia SHA-256: ' . $sello
-                );
-                Acta::vincularDocumento($documents_id, [[Acta::class, $acta->getID()], [User::class, $user->getID()]]);
-                $DB->update(self::TABLA, ['documents_id' => $documents_id], ['plugin_actasentrega_actas_id' => $acta->getID(), 'rol' => $rol]);
-            } catch (Throwable $e) {
-                Acta::registrarEvento($acta->getID(), 'error', 'constancia de firma: ' . $e->getMessage());
-            }
+        // Con las dos firmas se genera el único PDF del acta: firmas estampadas y anexo con la evidencia.
+        // Si falla, la firma ya es válida (queda en la bitácora) y el PDF se genera al descargarlo.
+        if ($acta->fields['estado'] === Acta::ESTADO_FIRMADA) {
+            $acta->generarPdfFirmado();
         }
 
         if ($decision === self::RECHAZADA) {

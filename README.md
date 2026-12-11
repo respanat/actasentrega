@@ -19,15 +19,15 @@ Proyecto de grado — Programa de Ingeniería de Software, Universidad de Cartag
 | Pestaña **Actas** en la ficha del usuario: activos asignados, generación y actas previas | Administración › Usuarios › *usuario* › Actas |
 | Validación de consistencia inventario-acta (asignación, campos obligatorios, duplicados) | Al pulsar «Validar y generar acta» |
 | Actas de entrega (AE-), devolución (AD-) y traslado (AT-) con consecutivo anual por tipo | Formulario de la pestaña |
-| PDF con texto real, tabla de activos, firmas, huella SHA-256 y QR | Guardado en Gestión › Documentos y vinculado al acta, a las personas y a cada activo |
+| **PDF del acta solo al quedar firmada**: texto real, tabla de activos, las dos firmas dibujadas sobre sus líneas, huella SHA-256, QR y un anexo con la evidencia de cada firma. Mientras está pendiente se revisa un **borrador con marca de agua** que no se guarda | Gestión › Documentos, vinculado al acta, a las personas y a cada activo |
 | Copia (snapshot) de los datos del activo en el momento del acta | El acta conserva lo entregado aunque el inventario cambie |
 | **Especificaciones técnicas** de cada activo tomadas de GLPI: tipo de equipo, procesador, RAM, almacenamiento, sistema operativo, IP y tamaño de pantalla | Pestaña, ficha y PDF; entran a la huella |
 | Cargo, dependencia y ubicación de quien entrega y quien recibe; accesorios entregados | Pestaña, ficha y PDF; entran a la huella |
 | **Firma electrónica sin papel**: el usuario recibe un correo con el enlace, ve el acta, pulsa «Firmar», lee las implicaciones legales y laborales y confirma; o pulsa «No estoy de acuerdo» e indica el motivo | `front/firmar.php` (enlace del correo y «Mis actas») |
-| **Evidencia sellada** de cada firma (cuenta autenticada, fecha, IP, navegador, método de autenticación, huella del acta y texto aceptado) y **constancia de firma en PDF** | Ficha del acta, «Mis actas» y Gestión › Documentos |
+| **Evidencia sellada** de cada firma (cuenta autenticada, fecha, IP, navegador, método de autenticación, huella del acta y texto aceptado) en el **anexo del PDF firmado** | Ficha del acta, «Mis actas» y Gestión › Documentos |
 | **Firma presencial por QR**: el usuario escanea el código de la ficha del acta con su teléfono; la ventana de firma se abre sola a pantalla completa y la ficha del técnico se actualiza al firmar | Ficha del acta › Firma del usuario |
 | **Doble firma**: primero firma el usuario y después la otra parte (quien entrega, o TI en las devoluciones), que recibe el aviso por correo; el acta queda firmada con las dos firmas | Enlace del correo, QR de la ficha o «Mis actas» |
-| **Firma dibujada** con el dedo, lápiz o mouse: imagen y trazo quedan sellados en la evidencia y la firma aparece en la constancia | Ventana de firma |
+| **Firma dibujada** con el dedo, lápiz o mouse: imagen y trazo quedan sellados en la evidencia y la firma queda estampada en el PDF del acta | Ventana de firma |
 | **Diseño del acta configurable**: logo, color principal, color de los encabezados, nombre de la organización y texto del pie, con vista previa en PDF | Configuración › Complementos › Actas de entrega (engranaje) |
 | **Correos** con las notificaciones de GLPI: acta por firmar, recordatorio, firmada y rechazada (plantillas editables) | Configuración › Notificaciones |
 | **Recordatorios automáticos** de actas pendientes de firma | Configuración › Acciones automáticas › recordatorios |
@@ -82,8 +82,8 @@ docker compose up -d     # GLPI 11.0.11 + MariaDB 10.11 en http://localhost:8080
 2. Abra la ficha del usuario › pestaña **Actas**.
 3. Elija el tipo de acta, marque los activos, indique su estado físico y pulse **Validar y generar acta**.
 4. Si algo no cuadra con el inventario, el plugin lo explica y no genera nada. Si todo cuadra, abre la ficha del acta con su PDF.
-5. El usuario recibe un correo con el enlace **Revisar y firmar el acta**. Inicia sesión con su cuenta corporativa, revisa el documento y firma; queda la constancia de firma. Si no está de acuerdo, indica el motivo y el acta pasa a **rechazada**: anúlela y genere una nueva.
-6. Si el usuario firmó una copia en papel, puede marcarla como **firmada en papel** desde la ficha. Si hubo un error, **anúlela** con el motivo y genere una nueva.
+5. El usuario recibe un correo con el enlace **Revisar y firmar el acta** (o escanea el QR de la ficha). Inicia sesión con su cuenta corporativa, revisa el borrador y firma dibujando su firma. Después recibe el aviso la otra parte, que hace lo mismo. Con las dos firmas se genera el PDF del acta. Si alguno no está de acuerdo, pulsa «No estoy de acuerdo» con el motivo.
+6. El acta solo queda firmada con las firmas electrónicas (no hay firma en papel). Si hubo un error, **anúlela** con el motivo y genere una nueva.
 
 ### Firma electrónica
 

@@ -46,8 +46,10 @@
             {% elseif a.firma and a.firma.decision == 'aceptada' %}
               <a class="btn btn-outline-success btn-sm" href="{{ firmar_base }}{{ a.id }}"><i class="ti ti-certificate me-1"></i>{{ __('Firmada', 'actasentrega') }} {{ a.firma.fecha|date('d/m/Y') }}</a>
             {% endif %}
-            {% if a.documents_id > 0 %}
-              <a class="btn btn-{{ a.me_toca_firmar ? 'outline-' }}primary btn-sm" href="{{ pdf_base }}{{ a.id }}" target="_blank"><i class="ti ti-download me-1"></i>{{ __('Descargar PDF', 'actasentrega') }}</a>
+            {% if a.estado == 'firmada' or (a.estado == 'anulada' and a.documents_id > 0) %}
+              <a class="btn btn-primary btn-sm" href="{{ pdf_base }}{{ a.id }}" target="_blank"><i class="ti ti-download me-1"></i>{{ __('Descargar PDF', 'actasentrega') }}</a>
+            {% elseif a.estado == 'generada' %}
+              <a class="btn btn-outline-secondary btn-sm" href="{{ pdf_base }}{{ a.id }}" target="_blank"><i class="ti ti-file-type-pdf me-1"></i>{{ __('Ver borrador', 'actasentrega') }}</a>
             {% endif %}
             <a class="btn btn-outline-secondary btn-sm" href="{{ verificar_base }}?n={{ a.numero|url_encode }}&h={{ a.huella_sha256 }}" target="_blank"><i class="ti ti-shield-check me-1"></i>{{ __('Verificar', 'actasentrega') }}</a>
           </div>
