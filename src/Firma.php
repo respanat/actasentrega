@@ -437,8 +437,9 @@ final class Firma
             6 => 'Certificado X.509',
             7 => 'API',
             8 => 'Cookie «recordarme»',
+            9 => 'Inicio de sesión OAuth / OpenID Connect (p. ej. Microsoft Entra ID)', // Auth::OAUTH, GLPI 12
         ];
-        $nombre = $nombres[$tipo] ?? 'Desconocido';
+        $nombre = $nombres[$tipo] ?? ('Desconocido (código ' . $tipo . ')');
         // samlSSO (Microsoft Entra ID) inicia la sesión como autenticación externa
         if ($tipo === 4 && \Plugin::isPluginActive('samlsso')) {
             $nombre = 'Inicio de sesión único SAML (samlSSO / Microsoft Entra ID)';
