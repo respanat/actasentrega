@@ -40,7 +40,7 @@ final class PdfRenderer
     public static function render(array $d, string $huella, string $url_verificacion, ?array $diseno = null, array $opciones = []): string
     {
         $diseno ??= Diseno::actual();
-        $pdf = self::nuevoPdf($d['numero'] . '   ·   SHA-256 ' . substr($huella, 0, 16) . '…', (string) ($diseno['pie'] ?? ''));
+        $pdf = self::nuevoPdf($d['numero'] . '   ·   SHA-256 ' . substr($huella, 0, 16) . '…', self::pie($diseno, (int) ($d['entidad'] ?? 0)));
         $pdf->marca = (string) ($opciones['marca'] ?? '');
         $firmas = (array) ($opciones['firmas'] ?? []);
         $pdf->SetCreator('GLPI · Actas de entrega');
@@ -269,6 +269,16 @@ HTML;
         $pdf->SetMargins(18, 16, 18);
         $pdf->SetAutoPageBreak(true, $pie_org !== '' ? 22 : 18);
         return $pdf;
+    }
+
+    /** Texto del pie configurado o, si está vacío, la identificación de la entidad (NIT, dirección y teléfono). */
+    public static function pie(array $diseno, int $entidad): string
+    {
+        $pie = trim((string) ($diseno['pie'] ?? ''));
+        if ($pie !== '' || !class_exists(\Entity::class)) {
+            return $pie;
+        }
+        return Acta::pieEntidad($entidad);
     }
 
     /** Nombre configurado de la organización o, si no hay, el de la entidad de GLPI. */

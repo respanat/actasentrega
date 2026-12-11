@@ -113,7 +113,7 @@ final class Diseno
 
     public static function desinstalar(): void
     {
-        \Config::deleteConfigurationValues(self::CONTEXTO, array_keys(self::DEFECTOS));
+        \Config::deleteConfigurationValues(self::CONTEXTO, array_merge(array_keys(self::DEFECTOS), Entra::CAMPOS));
         self::quitarLogo();
     }
 

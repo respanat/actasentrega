@@ -11,7 +11,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). E
 - **Doble firma**: después del usuario firma la otra parte (quien entrega en entregas y traslados; TI que recibe en devoluciones), con el mismo proceso por enlace o QR. Al firmar el usuario, la contraparte recibe el aviso por correo; el acta queda «firmada» solo con las dos firmas y cualquiera de los dos puede rechazarla con motivo. Cada firma tiene su evidencia sellada y su constancia. Texto legal versión 2026-12-11 con el texto de la segunda firma. Los recordatorios se cuentan de nuevo para la segunda persona.
 - **Diseño configurable** del acta (`front/config.php`, engranaje en Configuración › Complementos): logo PNG/JPG, color principal, color de los encabezados de tabla, nombre de la organización y texto del pie, con vista previa en PDF. Se guarda en la configuración de GLPI; el logo, en la carpeta de archivos del plugin. Solo afecta a los PDF que se generen después.
 
+- **Cargo y dependencia desde Microsoft Entra ID** (opcional, en la configuración del plugin): al generar el acta se consultan el cargo (jobTitle) y el departamento (department) de cada persona en Microsoft Graph, con una app de Entra con el permiso User.Read.All. El secreto se guarda cifrado con la llave de GLPI. Botón «Probar Entra con mi usuario».
+
 ### Cambiado
+- **Ubicación** de las personas: la dirección de la entidad de GLPI (Administración › Entidades); si la entidad no la tiene, la localización del usuario.
+- **Dependencia**: ya no se toma del primer grupo de GLPI (que puede ser un grupo de permisos), sino de Entra ID o de la Categoría del usuario.
+- **Pie de página**: si el texto de la configuración está vacío, se arma con la identificación de la entidad (NIT, dirección y teléfono).
 - **El PDF del acta se genera solo cuando la firman las dos partes**, con las firmas dibujadas sobre sus líneas, la fecha de cada firma y un **anexo con la evidencia** (firmante, fecha, autenticación, IP, navegador, canal, texto aceptado y sello). Mientras está pendiente, quienes firman revisan un **borrador con marca de agua** generado al vuelo, que no se guarda. Reemplaza las constancias de firma separadas (las de actas anteriores siguen disponibles).
 - El método de autenticación OAuth de GLPI 12 se registra en la evidencia (antes salía «Desconocido»).
 - Las especificaciones técnicas de cada activo se presentan en **bloques uniformes** (título y valor) en una cuadrícula de tres columnas, en lugar de un párrafo en la columna «Tipo».

@@ -12,7 +12,9 @@
 
 use Glpi\Application\View\TemplateRenderer;
 use GlpiPlugin\Actasentrega\ActaBuilder;
+use GlpiPlugin\Actasentrega\Acta;
 use GlpiPlugin\Actasentrega\Diseno;
+use GlpiPlugin\Actasentrega\Entra;
 use GlpiPlugin\Actasentrega\PdfRenderer;
 
 /** @var array $CFG_GLPI */
@@ -61,8 +63,18 @@ if (isset($_GET['vista_previa'])) {
     return;
 }
 
+// Probar la conexión con Entra ID con el usuario de la sesión
+if (isset($_POST['probar_entra'])) {
+    $yo = new User();
+    $yo->getFromDB((int) Session::getLoginUserID());
+    $clave = str_contains((string) $yo->fields['name'], '@') ? (string) $yo->fields['name'] : (string) $yo->getDefaultEmail();
+    $r = Entra::probar($clave);
+    Session::addMessageAfterRedirect(htmlspecialchars($r), false, str_starts_with($r, 'Conexión correcta') ? INFO : ERROR);
+    Html::redirect($url);
+}
+
 if (isset($_POST['guardar'])) {
-    $errores = Diseno::guardar($_POST);
+    $errores = array_merge(Diseno::guardar($_POST), Entra::guardar($_POST));
 
     if (!empty($_POST['quitar_logo'])) {
         Diseno::quitarLogo();
@@ -86,7 +98,9 @@ if (isset($_POST['guardar'])) {
 
 Html::header(__('Actas de entrega', 'actasentrega'), '', 'config', 'plugin');
 
-$diseno = Diseno::actual();
+$diseno  = Diseno::actual();
+$entidad = (int) ($_SESSION['glpiactive_entity'] ?? 0);
+$entra   = Entra::config();
 TemplateRenderer::getInstance()->display('@actasentrega/config.html.twig', [
     'diseno'           => $diseno,
     'defectos'         => Diseno::DEFECTOS,
@@ -97,6 +111,10 @@ TemplateRenderer::getInstance()->display('@actasentrega/config.html.twig', [
     'vista_previa_url' => $url . '?vista_previa=1',
     'max_org'          => Diseno::MAX_ORGANIZACION,
     'max_pie'          => Diseno::MAX_PIE,
+    'entra'            => ['activo' => $entra['entra_activo'] === '1', 'tenant' => $entra['entra_tenant'], 'cliente' => $entra['entra_cliente'], 'con_secreto' => $entra['entra_secreto'] !== ''],
+    'direccion_entidad' => Acta::direccionEntidad($entidad),
+    'pie_entidad'      => Acta::pieEntidad($entidad),
+    'entidad_url'      => Entity::getFormURLWithID($entidad),
 ]);
 
 Html::footer();

@@ -16,6 +16,7 @@
 namespace GlpiPlugin\Actasentrega\Base;
 
 use GlpiPlugin\Actasentrega\ActaItem;
+use GlpiPlugin\Actasentrega\Entra;
 use GlpiPlugin\Actasentrega\Firma;
 use GlpiPlugin\Actasentrega\Notificaciones;
 use GlpiPlugin\Actasentrega\Qr;
@@ -215,8 +216,8 @@ abstract class ActaBase extends CommonDBTM
             'tipo'          => $tipo,
             'fecha'         => $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s'),
             'entidad'       => (int) ($_SESSION['glpiactive_entity'] ?? 0),
-            'entrega'       => self::datosPersona($entrega),
-            'recibe'        => self::datosPersona($recibe),
+            'entrega'       => self::datosPersona($entrega, (int) ($_SESSION['glpiactive_entity'] ?? 0)),
+            'recibe'        => self::datosPersona($recibe, (int) ($_SESSION['glpiactive_entity'] ?? 0)),
             'observaciones' => (string) ($post['observaciones'] ?? ''),
             'accesorios'    => mb_substr(trim((string) ($post['accesorios'] ?? '')), 0, 500),
             'activos'       => $activos,
@@ -523,39 +524,93 @@ abstract class ActaBase extends CommonDBTM
      * Nombre, cargo, dependencia (grupo por defecto o primer grupo) y ubicación de un usuario,
      * tal como están en GLPI al generar el acta.
      */
-    public static function datosPersona(int $id): array
+    /**
+     * Datos de una persona tal como quedan en el acta (y en su huella):
+     * - nombre: el de GLPI;
+     * - cargo y dependencia: de Microsoft Entra ID (jobTitle y department) si está configurado; si no,
+     *   o si Entra no responde, del Título y la Categoría del usuario en GLPI;
+     * - ubicación: la dirección de la entidad del acta (la de la sede); si la entidad no tiene
+     *   dirección, la localización del usuario en GLPI.
+     */
+    public static function datosPersona(int $id, int $entidad = 0): array
     {
-        /** @var \DBmysql $DB */
-        global $DB;
-
         $p = ['id' => $id, 'nombre' => '', 'cargo' => '', 'dependencia' => '', 'ubicacion' => ''];
         $u = new User();
         if ($id <= 0 || !$u->getFromDB($id)) {
             return $p;
         }
         $p['nombre'] = $u->getFriendlyName();
-        if ((int) $u->fields['usertitles_id'] > 0) {
+
+        $entra = Entra::persona($u);
+        if ($entra !== null) {
+            $p['cargo']       = $entra['cargo'];
+            $p['dependencia'] = $entra['dependencia'];
+        }
+        if ($p['cargo'] === '' && (int) $u->fields['usertitles_id'] > 0) {
             $p['cargo'] = Dropdown::getDropdownName('glpi_usertitles', (int) $u->fields['usertitles_id']);
         }
-        $grupo = (int) ($u->fields['groups_id'] ?? 0);
-        if ($grupo <= 0) {
-            $g = $DB->request([
-                'SELECT' => ['groups_id'],
-                'FROM'   => 'glpi_groups_users',
-                'WHERE'  => ['users_id' => $id],
-                'ORDER'  => 'id',
-                'LIMIT'  => 1,
-            ])->current();
-            $grupo = (int) ($g['groups_id'] ?? 0);
+        if ($p['dependencia'] === '' && (int) ($u->fields['usercategories_id'] ?? 0) > 0) {
+            $p['dependencia'] = Dropdown::getDropdownName('glpi_usercategories', (int) $u->fields['usercategories_id']);
         }
-        if ($grupo > 0) {
-            $p['dependencia'] = Dropdown::getDropdownName('glpi_groups', $grupo);
-        }
-        if ((int) $u->fields['locations_id'] > 0) {
+
+        $p['ubicacion'] = self::direccionEntidad($entidad);
+        if ($p['ubicacion'] === '' && (int) $u->fields['locations_id'] > 0) {
             $p['ubicacion'] = Dropdown::getDropdownName('glpi_locations', (int) $u->fields['locations_id']);
         }
         // «&nbsp;» y similares que devuelve getDropdownName cuando no hay valor
         return array_map(fn ($v) => is_string($v) ? trim(html_entity_decode($v), " \u{00A0}") : $v, $p);
+    }
+
+    /**
+     * Datos de identificación de la entidad (Administración › Entidades): los de la entidad del acta
+     * o, si no los tiene, los de la entidad superior más cercana que sí los tenga.
+     *
+     * @return array{nombre: string, nit: string, direccion: string, ciudad: string, departamento: string, pais: string, telefono: string, correo: string, web: string}
+     */
+    public static function datosEntidad(int $entidad): array
+    {
+        $vacio = ['nombre' => '', 'nit' => '', 'direccion' => '', 'ciudad' => '', 'departamento' => '', 'pais' => '', 'telefono' => '', 'correo' => '', 'web' => ''];
+        $ent = new \Entity();
+        $id = $entidad;
+        for ($n = 0; $n < 20 && $id >= 0 && $ent->getFromDB($id); $n++) {
+            $f = $ent->fields;
+            if (trim((string) ($f['address'] ?? '')) !== '' || trim((string) ($f['registration_number'] ?? '')) !== '') {
+                return [
+                    'nombre'       => trim((string) $f['name']),
+                    'nit'          => trim((string) ($f['registration_number'] ?? '')),
+                    'direccion'    => trim(preg_replace('/\s+/u', ' ', (string) ($f['address'] ?? '')) ?? ''),
+                    'ciudad'       => trim((string) ($f['town'] ?? '')),
+                    'departamento' => trim((string) ($f['state'] ?? '')),
+                    'pais'         => trim((string) ($f['country'] ?? '')),
+                    'telefono'     => trim((string) ($f['phonenumber'] ?? '')),
+                    'correo'       => trim((string) ($f['email'] ?? '')),
+                    'web'          => trim((string) ($f['website'] ?? '')),
+                ];
+            }
+            if ($id === 0) {
+                break;
+            }
+            $id = (int) $f['entities_id'];
+        }
+        return $vacio;
+    }
+
+    /** Dirección de la sede (entidad) en una línea: «dirección, ciudad». */
+    public static function direccionEntidad(int $entidad): string
+    {
+        $d = self::datosEntidad($entidad);
+        return implode(', ', array_filter([$d['direccion'], $d['ciudad']]));
+    }
+
+    /** Pie de página con la identificación de la entidad: «NIT … · dirección, ciudad · Tel. …». */
+    public static function pieEntidad(int $entidad): string
+    {
+        $d = self::datosEntidad($entidad);
+        return implode('   ·   ', array_filter([
+            $d['nit'] !== '' ? 'NIT ' . $d['nit'] : '',
+            implode(', ', array_filter([$d['direccion'], $d['ciudad'], $d['departamento']])),
+            $d['telefono'] !== '' ? 'Tel. ' . $d['telefono'] : '',
+        ]));
     }
 
     /** Activos asignados en GLPI a un usuario (todos los tipos asignables). */

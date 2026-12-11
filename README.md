@@ -28,6 +28,7 @@ Proyecto de grado — Programa de Ingeniería de Software, Universidad de Cartag
 | **Firma presencial por QR**: el usuario escanea el código de la ficha del acta con su teléfono; la ventana de firma se abre sola a pantalla completa y la ficha del técnico se actualiza al firmar | Ficha del acta › Firma del usuario |
 | **Doble firma**: primero firma el usuario y después la otra parte (quien entrega, o TI en las devoluciones), que recibe el aviso por correo; el acta queda firmada con las dos firmas | Enlace del correo, QR de la ficha o «Mis actas» |
 | **Firma dibujada** con el dedo, lápiz o mouse: imagen y trazo quedan sellados en la evidencia y la firma queda estampada en el PDF del acta | Ventana de firma |
+| **Cargo y dependencia desde Microsoft Entra ID** (opcional) y **ubicación y pie de página desde la entidad** de GLPI (NIT, dirección, ciudad y teléfono) | Configuración del plugin · Administración › Entidades |
 | **Diseño del acta configurable**: logo, color principal, color de los encabezados, nombre de la organización y texto del pie, con vista previa en PDF | Configuración › Complementos › Actas de entrega (engranaje) |
 | **Correos** con las notificaciones de GLPI: acta por firmar, recordatorio, firmada y rechazada (plantillas editables) | Configuración › Notificaciones |
 | **Recordatorios automáticos** de actas pendientes de firma | Configuración › Acciones automáticas › recordatorios |
