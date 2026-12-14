@@ -8,7 +8,7 @@ Esta guía está dirigida al administrador de GLPI. Explica cómo instalar, conf
 
 | Componente | Versión |
 |---|---|
-| GLPI | 11.0.x (probado en 11.0.11) |
+| GLPI | 11.0.x o 12.0.x (probado en 11.0.11 y 12.0.1) |
 | PHP | 8.2 o superior (probado en 8.5) |
 | Base de datos | MySQL 8 o MariaDB 10.5 o superior, la misma de la instancia de GLPI |
 | Dependencias externas | Ninguna: el PDF y el código QR usan la biblioteca TCPDF que ya incluye GLPI |
@@ -118,7 +118,7 @@ php tests/tools/mini-runner.php       # sin Composer ni conexión a internet
 |---|---|---|
 | El complemento no aparece en Complementos | La carpeta no se llama `actasentrega` o el servidor web no puede leerla | Renombre la carpeta y revise el propietario y los permisos |
 | La consola falla con un error de permisos sobre los archivos de registro | El comando se ejecutó con un usuario distinto al del servidor web | Ejecútelo con `sudo -u www-data` o instale desde la interfaz |
-| Aparece «Versión de GLPI no compatible» | La instancia no es GLPI 11.0.x | Use GLPI 11.0.x |
+| Aparece «Versión de GLPI no compatible» | La instancia no es GLPI 11.0.x ni 12.0.x | Use GLPI 11.0.x o 12.0.x |
 | El QR abre una dirección que no carga | La URL de la aplicación apunta a una dirección interna | Ajuste **Configuración › General › URL de la aplicación** |
 | No se genera el acta | La validación encontró una inconsistencia en el inventario | Lea el mensaje, corrija el dato en GLPI y vuelva a intentar (ver el Manual de usuario) |
 

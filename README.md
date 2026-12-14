@@ -6,7 +6,7 @@ Plugin para **GLPI 11 y 12** que genera actas de **entrega, devolución y trasla
 2. **Integridad verificable.** Cada acta lleva una huella SHA-256 de su contenido, impresa en el PDF junto con un código QR que abre una página pública de verificación.
 3. **Inmutabilidad.** Un acta generada no se modifica ni se elimina: solo se marca como firmada o se anula indicando el motivo. Todo queda en una bitácora.
 
-Proyecto de grado — Programa de Ingeniería de Software, Universidad de Cartagena (2026-2). **Versión 1.1.0** ([historial de versiones](CHANGELOG.md)).
+Proyecto de grado — Programa de Ingeniería de Software, Universidad de Cartagena (2026-2). **Versión 2.0.0** ([historial de versiones](CHANGELOG.md)).
 
 ![Panel de gestión de actas](docs/img/11_panel_gestion.png)
 

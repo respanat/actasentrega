@@ -2,20 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). El proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
-## [2.0.0] — en desarrollo
+## [2.0.0] — 2026-12-14
 
 Versión mayor: cambia la forma de firmar. Quien actualice desde la 1.x debe tener en cuenta:
 - Las actas requieren **dos firmas electrónicas** (usuario y la otra parte); las pendientes de la 1.x también pasan a esperar la segunda.
 - El PDF del acta **ya no se genera al crearla**, sino al quedar firmada. Las actas firmadas antes conservan su PDF y sus constancias.
 - Se retiró «Marcar como firmada en papel».
-- Mientras dure el desarrollo, la versión lleva el sufijo `-dev.N`, que sube con cada cambio de base de datos para que GLPI ofrezca «Actualizar».
 
 
 ### Agregado
 - **Firma presencial por QR** en la ficha del acta: el usuario lo escanea con su propio teléfono. La ficha consulta el estado (`front/estado.php`) y se recarga sola al firmar o rechazar.
-- **Firma dibujada** (dedo, lápiz o mouse): la imagen JPEG y el trazo (x, y, t) quedan sellados en la evidencia; la constancia muestra la firma y el canal (enlace o QR). Texto legal versión 2026-12-04.
+- **Firma dibujada** (dedo, lápiz o mouse): la imagen JPEG y el trazo (x, y, t) quedan sellados en la evidencia; el PDF firmado muestra la firma sobre su línea y el anexo indica el canal (enlace o QR).
 - En el teléfono, al abrir el enlace o el QR, la **ventana de firma se abre sola a pantalla completa** con la caja de firma; el PDF queda como enlace opcional.
-- **Doble firma**: después del usuario firma la otra parte (quien entrega en entregas y traslados; TI que recibe en devoluciones), con el mismo proceso por enlace o QR. Al firmar el usuario, la contraparte recibe el aviso por correo; el acta queda «firmada» solo con las dos firmas y cualquiera de los dos puede rechazarla con motivo. Cada firma tiene su evidencia sellada y su constancia. Texto legal versión 2026-12-11 con el texto de la segunda firma. Los recordatorios se cuentan de nuevo para la segunda persona.
+- **Doble firma**: después del usuario firma la otra parte (quien entrega en entregas y traslados; TI que recibe en devoluciones), con el mismo proceso por enlace o QR. Al firmar el usuario, la contraparte recibe el aviso por correo; el acta queda «firmada» solo con las dos firmas y cualquiera de los dos puede rechazarla con motivo. Cada firma tiene su evidencia sellada, que se resume en el anexo del PDF firmado. Texto legal versión 2026-12-11 con el texto de la segunda firma. Los recordatorios se cuentan de nuevo para la segunda persona.
 - **Diseño configurable** del acta (`front/config.php`, engranaje en Configuración › Complementos): logo PNG/JPG, color principal, color de los encabezados de tabla, nombre de la organización y texto del pie, con vista previa en PDF. Se guarda en la configuración de GLPI; el logo, en la carpeta de archivos del plugin. Solo afecta a los PDF que se generen después.
 
 - **Cargo y dependencia desde Microsoft Entra ID** (opcional, en la configuración del plugin): al generar el acta se consultan el cargo (jobTitle) y el departamento (department) de cada persona en Microsoft Graph, con una app de Entra con el permiso User.Read.All. El secreto se guarda cifrado con la llave de GLPI. Botón «Probar Entra con mi usuario». Con el permiso Organization.Read.All, si el nombre de la organización de la configuración está vacío, el encabezado usa el **nombre de la organización en Microsoft 365** (se renueva una vez al día).
