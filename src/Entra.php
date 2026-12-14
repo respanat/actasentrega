@@ -1,12 +1,13 @@
 <?php
 
 /**
- * Cargo y dependencia de las personas tomados de Microsoft Entra ID (Microsoft Graph).
+ * Datos de Microsoft Entra ID (Microsoft Graph): cargo y dependencia de las personas, y nombre de la organización.
  *
  * Opcional: se activa en la configuración del plugin con una app de Entra (credenciales de cliente)
  * que tenga el permiso de aplicación User.Read.All. Al generar un acta se consulta, para cada persona,
  * su cargo (jobTitle) y su departamento (department). Si Entra no responde o el usuario no existe,
- * se usan los campos de GLPI (Título y Categoría del usuario).
+ * se usan los campos de GLPI (Título y Categoría del usuario). Con el permiso Organization.Read.All,
+ * además, el nombre de la organización para el encabezado del acta.
  *
  * El secreto se guarda cifrado con la llave de GLPI (GLPIKey).
  *
@@ -18,8 +19,10 @@ namespace GlpiPlugin\Actasentrega;
 
 final class Entra
 {
-    public const CAMPOS = ['entra_activo', 'entra_tenant', 'entra_cliente', 'entra_secreto'];
+    public const CAMPOS = ['entra_activo', 'entra_tenant', 'entra_cliente', 'entra_secreto', 'entra_org', 'entra_org_fecha'];
     private const TIEMPO_MAX = 8;
+    /** Los datos de la organización se guardan y se vuelven a consultar una vez al día. */
+    private const VIGENCIA_ORG = 86400;
 
     private static ?string $token = null;
 
@@ -72,6 +75,8 @@ final class Entra
         if ($secreto !== '') {
             $valores['entra_secreto'] = (new \GLPIKey())->encrypt($secreto);
         }
+        // Con otra app o inquilino, el nombre de la organización se vuelve a consultar
+        $valores['entra_org_fecha'] = '0';
         \Config::setConfigurationValues(Diseno::CONTEXTO, $valores);
         self::$token = null;
         return [];
@@ -101,6 +106,35 @@ final class Entra
     }
 
     /**
+     * Nombre de la organización en Microsoft 365 (GET /organization). Necesita el permiso de aplicación
+     * Organization.Read.All. Se guarda en la configuración y se renueva una vez al día, para no
+     * consultar Microsoft cada vez que se abre un borrador.
+     *
+     * @param bool $renovar consultar ya, sin usar lo guardado
+     * @return string nombre, o '' si Entra no está activo o no se pudo leer
+     */
+    public static function organizacion(bool $renovar = false): string
+    {
+        if (!self::activo()) {
+            return '';
+        }
+        $c = \Config::getConfigurationValues(Diseno::CONTEXTO, ['entra_org', 'entra_org_fecha']);
+        $guardado = (string) ($c['entra_org'] ?? '');
+        $fecha    = (int) ($c['entra_org_fecha'] ?? 0);
+        if (!$renovar && $fecha > 0 && time() - $fecha < self::VIGENCIA_ORG) {
+            return $guardado;
+        }
+        $r = self::consultar('/organization?$select=displayName');
+        $nombre = is_array($r) ? trim((string) ($r['value'][0]['displayName'] ?? '')) : '';
+        if ($nombre === '' && $guardado !== '' && !$renovar) {
+            // Microsoft no respondió: se conserva el último nombre leído
+            $nombre = $guardado;
+        }
+        \Config::setConfigurationValues(Diseno::CONTEXTO, ['entra_org' => $nombre, 'entra_org_fecha' => (string) time()]);
+        return $nombre;
+    }
+
+    /**
      * Prueba la conexión con un usuario.
      *
      * @return string resultado legible
@@ -118,11 +152,13 @@ final class Entra
         if (!is_array($r)) {
             return sprintf('Token correcto, pero no se pudo leer el usuario %s: revise que la app tenga el permiso de aplicación User.Read.All con consentimiento de administrador.', $clave);
         }
+        $org = self::organizacion(true);
         return sprintf(
-            'Conexión correcta. %s · Cargo: %s · Departamento: %s',
+            'Conexión correcta. %s · Cargo: %s · Departamento: %s · Organización: %s',
             (string) ($r['displayName'] ?? $clave),
             ($r['jobTitle'] ?? '') !== '' ? $r['jobTitle'] : '(vacío en Entra)',
-            ($r['department'] ?? '') !== '' ? $r['department'] : '(vacío en Entra)'
+            ($r['department'] ?? '') !== '' ? $r['department'] : '(vacío en Entra)',
+            $org !== '' ? $org : '(no se pudo leer: falta el permiso de aplicación Organization.Read.All)'
         );
     }
 

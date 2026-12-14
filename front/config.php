@@ -106,6 +106,7 @@ TemplateRenderer::getInstance()->display('@actasentrega/config.html.twig', [
     'defectos'         => Diseno::DEFECTOS,
     'logo'             => Diseno::logoDataUrl(),
     'entidad'          => PdfRenderer::organizacion(['organizacion' => ''], (int) ($_SESSION['glpiactive_entity'] ?? 0)),
+    'org_entra'        => Entra::organizacion(),
     'form_url'         => $url,
     'complementos_url' => $url_complementos,
     'vista_previa_url' => $url . '?vista_previa=1',

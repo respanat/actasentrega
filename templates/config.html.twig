@@ -33,7 +33,14 @@
         <label class="form-label fw-bold" for="actasentrega-org">{{ __('Nombre de la organización', 'actasentrega') }}</label>
         <input class="form-control" type="text" name="organizacion" id="actasentrega-org" maxlength="{{ max_org }}"
                value="{{ diseno.organizacion }}" placeholder="{{ entidad }}">
-        <div class="form-hint">{{ __('Va encima del título del acta. Si lo deja vacío, se usa el nombre de la entidad de GLPI:', 'actasentrega') }} <b>{{ entidad }}</b>.</div>
+        <div class="form-hint">
+          {{ __('Va encima del título del acta.', 'actasentrega') }}
+          {% if org_entra %}
+            {{ __('Si lo deja vacío, se usa el nombre de la organización en Microsoft 365:', 'actasentrega') }} <b>{{ org_entra }}</b>.
+          {% else %}
+            {{ __('Si lo deja vacío, se usa el nombre de la organización en Microsoft 365 (con Entra ID activo y el permiso Organization.Read.All) o, si no, el de la entidad de GLPI:', 'actasentrega') }} <b>{{ entidad }}</b>.
+          {% endif %}
+        </div>
       </div>
 
       <div class="row mb-3">
@@ -99,7 +106,7 @@
           <label class="form-label" for="actasentrega-secreto">{{ __('Secreto de la aplicación', 'actasentrega') }}</label>
           <input class="form-control" type="password" name="entra_secreto" id="actasentrega-secreto" value="" autocomplete="new-password"
                  placeholder="{{ entra.con_secreto ? __('Guardado (déjelo vacío para conservarlo)', 'actasentrega') : '' }}">
-          <div class="form-hint">{{ __('La app de Entra necesita el permiso de aplicación User.Read.All con consentimiento de administrador. El secreto se guarda cifrado con la llave de GLPI.', 'actasentrega') }}</div>
+          <div class="form-hint">{{ __('La app de Entra necesita los permisos de aplicación User.Read.All (cargo y departamento) y Organization.Read.All (nombre de la organización), con consentimiento de administrador. El secreto se guarda cifrado con la llave de GLPI.', 'actasentrega') }}</div>
         </div>
       </div>
     </div>

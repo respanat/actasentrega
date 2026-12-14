@@ -281,11 +281,18 @@ HTML;
         return Acta::pieEntidad($entidad);
     }
 
-    /** Nombre configurado de la organización o, si no hay, el de la entidad de GLPI. */
+    /**
+     * Nombre de la organización para el encabezado: el configurado; si está vacío, el de Microsoft 365
+     * (con Entra ID activo); si no, el de la entidad de GLPI.
+     */
     public static function organizacion(array $diseno, int $entidad): string
     {
         $org = trim((string) ($diseno['organizacion'] ?? ''));
         if ($org !== '' || !class_exists(Dropdown::class)) {
+            return $org;
+        }
+        $org = Entra::organizacion();
+        if ($org !== '') {
             return $org;
         }
         return (string) Dropdown::getDropdownName('glpi_entities', $entidad);
