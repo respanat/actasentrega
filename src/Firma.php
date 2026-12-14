@@ -421,6 +421,14 @@ final class Firma
     public static function metodoAutenticacion(): string
     {
         $tipo = (int) ($_SESSION['glpiauthtype'] ?? 0);
+        // Algunos plugins de SSO (como samlSSO) abren la sesión sin registrar el método (queda en 0):
+        // se usa entonces el método con que está marcado el usuario en GLPI.
+        if ($tipo === 0) {
+            $u = new User();
+            if ($u->getFromDB((int) Session::getLoginUserID())) {
+                $tipo = (int) ($u->fields['authtype'] ?? 0);
+            }
+        }
         $nombres = [
             1 => 'Cuenta local de GLPI',
             2 => 'Servidor de correo',
@@ -432,7 +440,7 @@ final class Firma
             8 => 'Cookie «recordarme»',
             9 => 'Inicio de sesión OAuth / OpenID Connect (p. ej. Microsoft Entra ID)', // Auth::OAUTH, GLPI 12
         ];
-        $nombre = $nombres[$tipo] ?? ('Desconocido (código ' . $tipo . ')');
+        $nombre = $nombres[$tipo] ?? ('No registrado por GLPI (código ' . $tipo . ')');
         // samlSSO (Microsoft Entra ID) inicia la sesión como autenticación externa
         if ($tipo === 4 && \Plugin::isPluginActive('samlsso')) {
             $nombre = 'Inicio de sesión único SAML (samlSSO / Microsoft Entra ID)';

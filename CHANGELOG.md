@@ -25,7 +25,7 @@ Versión mayor: cambia la forma de firmar. Quien actualice desde la 1.x debe ten
 - **Dependencia**: ya no se toma del primer grupo de GLPI (que puede ser un grupo de permisos), sino de Entra ID o de la Categoría del usuario.
 - **Pie de página**: si el texto de la configuración está vacío, se arma con la identificación de la entidad (NIT, dirección y teléfono).
 - **El PDF del acta se genera solo cuando la firman las dos partes**, con las firmas dibujadas sobre sus líneas, la fecha de cada firma y un **anexo con la evidencia** (firmante, fecha, autenticación, IP, navegador, canal, texto aceptado y sello). Mientras está pendiente, quienes firman revisan un **borrador con marca de agua** generado al vuelo, que no se guarda. Reemplaza las constancias de firma separadas (las de actas anteriores siguen disponibles).
-- El método de autenticación OAuth de GLPI 12 se registra en la evidencia (antes salía «Desconocido»).
+- Método de autenticación en la evidencia: cuando un plugin de SSO (como samlSSO) abre la sesión sin registrar el método, se usa el del usuario en GLPI (con samlSSO: «Inicio de sesión único SAML»). También se reconoce el método OAuth de GLPI 12. Antes salía «Desconocido».
 - Las especificaciones técnicas de cada activo se presentan en **bloques uniformes** (título y valor) en una cuadrícula de tres columnas, en lugar de un párrafo en la columna «Tipo».
 
 ### Eliminado
