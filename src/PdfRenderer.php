@@ -198,27 +198,36 @@ HTML;
         return $pdf->Output('', 'S');
     }
 
+    /** Alto del espacio de la firma dibujada, igual en las dos columnas para que las líneas queden alineadas. */
+    private const ALTO_FIRMA = 16.0;
+    /** PNG blanco de 1 × 1 px para reservar espacio. */
+    private const PNG_VACIO = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4XmP4//8/AAX+Av70KtMJAAAAAElFTkSuQmCC';
+
     /** Celda de firma: firma dibujada (si la hay) sobre la línea, parte, nombre, cargo y fecha de la firma. */
     private static function celdaFirma(string $parte, array $persona, ?array $firma): string
     {
         $e = fn ($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+        $espacio = fn (float $alto) => $alto > 0.5
+            ? sprintf('<img src="@%s" width="1mm" height="%smm"/>', self::PNG_VACIO, number_format($alto, 1, '.', '')) : '';
         $img = '';
         $bin = $firma !== null ? (string) base64_decode((string) ($firma['imagen'] ?? ''), true) : '';
         if ($bin !== '' && ($dim = @getimagesizefromstring($bin)) !== false) {
-            // Máximo 55 x 20 mm, conservando la proporción
-            $alto  = 20.0;
+            // Máximo 55 mm de ancho y ALTO_FIRMA de alto, conservando la proporción
+            $alto  = self::ALTO_FIRMA;
             $ancho = $alto * $dim[0] / max(1, $dim[1]);
             if ($ancho > 55) {
                 $ancho = 55.0;
                 $alto  = $ancho * $dim[1] / max(1, $dim[0]);
             }
-            $img = sprintf('<img src="@%s" width="%smm" height="%smm"/><br/>', base64_encode($bin), number_format($ancho, 1, '.', ''), number_format($alto, 1, '.', ''));
+            // Si la firma queda más baja, se completa el alto para que la línea no se desplace
+            $img = $espacio(self::ALTO_FIRMA - $alto)
+                . sprintf('<img src="@%s" width="%smm" height="%smm"/>', base64_encode($bin), number_format($ancho, 1, '.', ''), number_format($alto, 1, '.', ''));
         } else {
-            $img = '<br/><br/><br/>';
+            $img = $espacio(self::ALTO_FIRMA);
         }
         $fecha = $firma !== null && ($firma['fecha'] ?? '') !== ''
             ? '<br/><span style="font-size:7pt;color:#2F7D32;">Firmado electrónicamente el ' . $e($firma['fecha']) . '</span>' : '';
-        return $img . '______________________________<br/><b>' . ($parte === 'entrega' ? 'Entrega' : 'Recibe') . '</b><br/>'
+        return $img . '<br/>______________________________<br/><b>' . ($parte === 'entrega' ? 'Entrega' : 'Recibe') . '</b><br/>'
             . ($e($persona['nombre'] ?? '') ?: '—') . '<br/><span style="color:#555555;">' . $e($persona['cargo'] ?? '') . '</span>' . $fecha;
     }
 
