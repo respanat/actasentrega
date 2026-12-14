@@ -840,7 +840,8 @@ abstract class ActaBase extends CommonDBTM
             'integridad'   => $this->verificarIntegridad(),
             'firma'        => $firma,
             'firmas'       => $firmas,
-            'num_firmas'   => count(array_filter($firmas, fn ($f) => $f['firma'] !== null)),
+            // Solo firmas aceptadas: un rechazo no cuenta como firma
+            'num_firmas'   => count(array_filter($firmas, fn ($f) => ($f['firma']['decision'] ?? '') === Firma::ACEPTADA)),
             'firmante'     => self::nombreUsuario(Firma::firmantePendienteId($this->fields) ?: Firma::firmanteId($this->fields)),
             'url_firma'    => Firma::urlFirma($ID),
             'url_qr'       => Firma::urlFirma($ID) . '&origen=qr',

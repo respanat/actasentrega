@@ -119,6 +119,10 @@
               <div class="text-orange fw-bold"><i class="ti ti-clock me-1"></i>{{ __('Le toca firmar', 'actasentrega') }}</div>
             {% elseif acta.estado == 'generada' and hay_turno %}
               <div class="text-muted">{{ __('Firma cuando firme la persona anterior.', 'actasentrega') }}</div>
+            {% elseif acta.estado == 'rechazada' %}
+              <span class="text-muted">{{ __('No firma: el acta fue rechazada.', 'actasentrega') }}</span>
+            {% elseif acta.estado == 'anulada' %}
+              <span class="text-muted">{{ __('No firma: el acta fue anulada.', 'actasentrega') }}</span>
             {% elseif acta.estado == 'firmada' %}
               <span class="text-muted">{{ __('Sin firma electrónica (marcada como firmada en papel).', 'actasentrega') }}</span>
             {% else %}

@@ -118,9 +118,13 @@ HTML;
             '<b style="font-size:12pt;">' . $e(self::TITULOS[$d['tipo']]) . '</b>',
             '<b style="font-size:12pt;">' . $e($d['numero']) . '</b><br/><span style="font-size:9pt;">Fecha: ' . $e($d['fecha']) . '</span>'
         );
+        $sin_validez = str_contains($pdf->marca, 'SIN VALIDEZ');
         $aviso = $pdf->marca !== ''
             ? '<p style="font-size:8.5pt;color:#B42318;background-color:#FEF3F2;"><b>' . $e($pdf->marca) . '.</b> '
-                . 'Documento para revisión: el acta solo tiene validez cuando la firman electrónicamente las dos partes.</p>'
+                . ($sin_validez
+                    ? 'Esta acta no tiene validez y no puede firmarse. Si corresponde, TI debe generar una nueva.'
+                    : 'Documento para revisión: el acta solo tiene validez cuando la firman electrónicamente las dos partes.')
+                . '</p>'
             : '';
         $firma_de = fn (string $parte) => self::celdaFirma($parte, $d[$parte] ?? [], $firmas[$parte] ?? null);
         $html = <<<HTML
